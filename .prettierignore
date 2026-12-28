@@ -1,0 +1,6 @@
+# Written and formatted by hand
+*.md
+.claude/
+
+dist/
+coverage/

@@ -1,0 +1,21 @@
+{
+  "compilerOptions": {
+    // Type-check only: Node runs the .ts files directly
+    "noEmit": true,
+    "target": "ES2024",
+    "lib": ["ES2024"],
+    "module": "NodeNext",
+    "types": ["node"],
+
+    // Reject syntax that Node can't run by erasing types, such as enums
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "allowImportingTsExtensions": true,
+
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "skipLibCheck": true
+  },
+  "include": ["server", "shared"]
+}
