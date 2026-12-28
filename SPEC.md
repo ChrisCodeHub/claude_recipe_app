@@ -25,12 +25,14 @@ The project is also a sandbox for learning Claude Code, so it is built in small,
 
 - The user types or pastes one ingredient per line, such as `200 g plain flour`.
 - The app splits each line into quantity, unit and name, and shows the result for correction before saving.
-- Recognised units: g, kg, ml, l, tsp, tbsp. Common spellings such as `grams` and `tablespoons` also work.  Typos will be corrected before they are stored
+- Recognised units: g, kg, ml, l, tsp, tbsp. Common spellings such as `grams` and `tablespoons` also work.
+- Likely typos in units, such as `tbps`, get a suggested correction on the review screen. Ingredient names are not spell-checked.
 - A line with a number but no unit is a count, such as `2 eggs`.
-- Quantities can be whole numbers, decimals or fractions, such as `1.5`, `1/2`, `½` and `1 1/2` **(assumed)**.
+- Quantities can be whole numbers, decimals or fractions, such as `1.5`, `1/2`, `½` and `1 1/2`. They are stored as decimals, so `1/3` becomes `0.333`, and the original line is what recipes display.
 - A line that can't be parsed, such as `salt to taste`, is kept with the whole text as its name. It never blocks saving.
-- Unsupported units, such as `2 cups flour`, are not converted. The line is treated as unparsed, so `cups flour` is never saved as an ingredient name
-- The original line is always kept.
+- The parser has a list of known but unsupported units: cup, oz, lb, fl oz and pint. A line using one, such as `2 cups flour`, is not converted. It is treated as unparsed, so `cups flour` is never saved as an ingredient name.
+- Any other word after a number is part of the name, so `2 cloves garlic` is a count of 2 with the name `cloves garlic`.
+- The original line is always kept exactly as typed. Corrections change only the quantity, unit and name.
 
 ### Search and tags
 
@@ -62,8 +64,8 @@ The project is also a sandbox for learning Claude Code, so it is built in small,
 | Field | Notes |
 |---|---|
 | id, recipe_id, position | |
-| original_text | The line as typed |
-| quantity | Empty if not parsed |
+| original_text | The line as typed; never altered by corrections |
+| quantity | Decimal; empty if not parsed |
 | unit | Empty for counts and unparsed lines |
 | name | Required |
 
@@ -78,22 +80,34 @@ A recipe needs a title, at least one ingredient and at least one step.
 - **Language:** TypeScript throughout, in strict mode.
 - **Front end:** React, built with Vite. Designed for desktop first, but still usable on a phone.  
 - **Design:** Material UI with React to be used
-- **API:** express, serving JSON under `/api`. It validates all input.
-- **SAFETY:** lets have Helmt and ZOD as express middleware to protect the application
+- **API:** Express, serving JSON under `/api`. It validates all input.
+- **Security headers:** Helmet, configured to work over plain HTTP on the home network. `upgrade-insecure-requests` and HSTS are turned off, because browsers would otherwise request the app's files over HTTPS and fail on every device except the host. Check this against the installed version's defaults. If Helmet causes trouble, it can be removed later.
+- **Validation:** Zod schemas, shared by the front end and API. Every endpoint that accepts input validates its body, URL and query parameters through a small validation middleware of our own, and returns a 400 if they are invalid.
 - **Database:** SQLite, with versioned migrations.
 - **Parser:** a pure function with no dependency on the UI or database, so it is easy to test.
 - **Deployment:** one Docker container serves both the API and the built front end. The database and photos live on a mounted volume, so they survive rebuilds.
 - **Deployment:** simple docker compose command to build and standup the container
 - **Build:** use prettier as a formatter to keep the code consistentlty styled
-- **Build:** use better-audit to check for CVEs
+- **Build:** use better-npm-audit to check for CVEs. High and critical issues fail the check. Exceptions need a written reason and an expiry date.
 
+## Supply chain security
+
+- **Minimum age:** npm only resolves package versions that are at least 3 days old, including indirect dependencies. This is set in a committed `.npmrc` with `min-release-age=3`.
+- **Pinned versions:** `package.json` uses exact versions, with no `^` or `~`. `save-exact=true` in `.npmrc` makes this the default.
+- **Lockfile:** `package-lock.json` is committed, because it pins the indirect dependencies that `package.json` doesn't list. Docker builds and clean installs use `npm ci`, which installs exactly what the lockfile says.
+- **npm version:** older npm versions don't support `min-release-age`, so the project requires npm 11.21.3 or later, enforced with `engines` and `engine-strict=true`.
+- **Urgent CVE fixes:** if a fix is less than 3 days old, exempt only the affected package, for one command:
+  `npm install <package>@<version> --min-release-age-exclude=<package>`
+  - If the fix also needs new versions of related packages, exempt those by name too.
+  - Never change `.npmrc` for this. The exemption ends with the command, so the 3-day default stays in place.
+  - Each exemption needs human approval, and the commit message records the CVE and the reason.
 
 ## Testing
 
-- **Vitest:** the parser, covered thoroughly, and the API against a temporary database.
+- **Vitest:** the parser, covered thoroughly, and the API against a temporary database. Every endpoint that accepts input has a test that sends invalid input and expects a 400.
 - **Playwright:** the main journeys, which are adding a recipe, finding it by search, editing it and deleting it.
 - Type checking, linting and all tests must pass before a slice is considered done.
-- after each step, run prettier and better-audit to make sure the code is consistently formatted and CVE safe
+- After each slice, run Prettier and better-npm-audit to make sure the code is consistently formatted and has no unreviewed high or critical CVEs.
 
 ## Out of scope for version 1
 
@@ -109,16 +123,18 @@ A recipe needs a title, at least one ingredient and at least one step.
 
 Each slice ends with working, tested software and a stop for review.
 
-1. **Skeleton:** project structure, tooling, a health-check endpoint, and a page that calls it.
+1. **Skeleton**, in two parts with a review after each:
+   - **1a. Tooling and API:** project structure with a shared schema folder, TypeScript, linting, Prettier, better-npm-audit, the supply chain settings, Vitest, and Express with Helmet, the Zod validation middleware and a health-check endpoint.
+   - **1b. Front end:** React, Vite and Material UI, with a page that calls the health check, and Playwright.
 2. **Add and list recipes:** title, servings, times and steps, with ingredients as plain lines saved unparsed.
 3. **View, edit and delete.**
-4. **Ingredient parser:** the parser, then the review-and-correct screen.
+4. **Ingredient parser:** the parser, then the review-and-correct screen. Recipes saved in earlier slices are parsed the next time they are edited.
 5. **Tags and search.**
-6. **Photos.**
-7. **Docker packaging:** container, volume, and backup instructions.
+6. **Photos.** If previews are blocked by Helmet's content policy, allow `blob:` URLs for images.
+7. **Docker packaging:** container, Docker Compose file, volume, and backup instructions. Check that the app works from a second device, not only on `localhost`.
 
 ## Open questions
 
-1. Which machine will host the container? If it is Windows with WSL2, other devices may need extra network setup to reach it.
-2. Should photos be resized on upload? This saves space but adds a dependency.
-3. How should the database and photos be backed up?
+1. Decide by slice 7: which machine will host the container? If it is Windows with WSL2, other devices may need extra network setup to reach it.
+2. Decide by slice 6: should photos be resized on upload? This saves space but adds a dependency.
+3. Decide by slice 7: how should the database and photos be backed up?
