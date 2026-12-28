@@ -3,8 +3,8 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import express, { type Express } from 'express';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { healthSchema } from '../shared/health.ts';
-import { createApp, errorHandler } from './app.ts';
+import { healthSchema } from '../../shared/health.ts';
+import { createApp, errorHandler } from '../app.ts';
 
 let server: Server | undefined;
 
