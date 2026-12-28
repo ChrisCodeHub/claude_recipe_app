@@ -1,23 +1,10 @@
-import { once } from 'node:events';
-import type { Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import express, { type Express } from 'express';
+import express from 'express';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { healthSchema } from '../../shared/health.ts';
 import { createApp, errorHandler } from '../app.ts';
-
-let server: Server | undefined;
-
-async function start(app: Express): Promise<string> {
-  server = app.listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  const { port } = server.address() as AddressInfo;
-  return `http://127.0.0.1:${port}`;
-}
+import { start } from './start.ts';
 
 afterEach(() => {
-  server?.close();
-  server = undefined;
   vi.restoreAllMocks();
 });
 
