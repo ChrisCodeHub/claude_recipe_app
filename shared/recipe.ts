@@ -61,16 +61,32 @@ export const recipeSummarySchema = z.object({
   servings: z.int().nullable(),
   prepMinutes: z.int().nullable(),
   cookMinutes: z.int().nullable(),
+  // Sorted
+  tags: z.array(z.string()),
 });
 export type RecipeSummary = z.output<typeof recipeSummarySchema>;
 
-/** A whole recipe, with its ingredients and steps in order, and sorted tags. */
+/** A whole recipe, with its ingredients and steps in order. */
 export const recipeSchema = recipeSummarySchema.extend({
   ingredients: z.array(ingredientSchema),
   steps: z.array(z.string()),
-  tags: z.array(z.string()),
 });
 export type Recipe = z.output<typeof recipeSchema>;
+
+/** The search and tag filter in the list's URL, such as ?search=leek&tag=soup. */
+export const recipeQuerySchema = z.object({
+  // Becomes a list of words, in lower case
+  search: z
+    .string()
+    .default('')
+    .transform((text) => text.toLowerCase().split(/\s+/).filter(Boolean)),
+  // One tag arrives as text, and several as an array
+  tag: z
+    .union([z.string().transform((tag) => [tag]), z.array(z.string())])
+    .default([])
+    .pipe(tagsSchema),
+});
+export type RecipeQuery = z.output<typeof recipeQuerySchema>;
 
 /** The id in a recipe's URL, which arrives as text. */
 export const recipeParamsSchema = z.object({

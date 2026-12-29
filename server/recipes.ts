@@ -3,10 +3,12 @@ import { Router, type Response } from 'express';
 import {
   newRecipeSchema,
   recipeParamsSchema,
+  recipeQuerySchema,
   recipeSchema,
   recipeSummarySchema,
   type NewRecipe,
   type Recipe,
+  type RecipeQuery,
   type RecipeSummary,
 } from '../shared/recipe.ts';
 import { transaction } from './database.ts';
@@ -15,9 +17,12 @@ import { validated } from './validate.ts';
 export function recipeRoutes(db: DatabaseSync): Router {
   const router = Router();
 
-  router.get('/', (_req, res) => {
-    res.json(listRecipes(db));
-  });
+  router.get(
+    '/',
+    validated({ query: recipeQuerySchema }, ({ query }, _req, res) => {
+      res.json(listRecipes(db, query));
+    }),
+  );
 
   router.post(
     '/',
@@ -62,17 +67,56 @@ function notFound(res: Response): void {
   res.status(404).json({ error: 'Recipe not found' });
 }
 
-/** Lists every recipe, newest first. */
-function listRecipes(db: DatabaseSync): RecipeSummary[] {
+/**
+ * Lists the recipes that match every search word and enough of the tags: all of
+ * them for one or two tags, or at least two for more. Those with the most
+ * matching tags come first, then the newest.
+ */
+function listRecipes(
+  db: DatabaseSync,
+  { search, tag }: RecipeQuery,
+): RecipeSummary[] {
   return db
     .prepare(
-      `SELECT id, title, servings,
-         prep_minutes AS prepMinutes, cook_minutes AS cookMinutes
+      // instr is used because LIKE would treat % and _ as wildcards
+      `SELECT recipe.id, title, servings,
+         prep_minutes AS prepMinutes, cook_minutes AS cookMinutes,
+         (
+           SELECT json_group_array(tag.name ORDER BY tag.name)
+           FROM recipe_tag JOIN tag ON tag.id = recipe_tag.tag_id
+           WHERE recipe_tag.recipe_id = recipe.id
+         ) AS tags,
+         (
+           SELECT count(*)
+           FROM recipe_tag JOIN tag ON tag.id = recipe_tag.tag_id
+           WHERE recipe_tag.recipe_id = recipe.id
+             AND tag.name IN (SELECT value FROM json_each(:tags))
+         ) AS matchingTags
        FROM recipe
-       ORDER BY id DESC`,
+       WHERE matchingTags >= min(2, json_array_length(:tags))
+         AND NOT EXISTS (
+           -- A word that isn't found anywhere in the recipe
+           SELECT 1 FROM json_each(:words) AS word
+           WHERE instr(lower_unicode(recipe.title), word.value) = 0
+             AND NOT EXISTS (
+               SELECT 1 FROM ingredient
+               WHERE ingredient.recipe_id = recipe.id
+                 AND instr(lower_unicode(ingredient.name), word.value) > 0
+             )
+             AND NOT EXISTS (
+               SELECT 1
+               FROM recipe_tag JOIN tag ON tag.id = recipe_tag.tag_id
+               WHERE recipe_tag.recipe_id = recipe.id
+                 AND instr(tag.name, word.value) > 0
+             )
+         )
+       ORDER BY matchingTags DESC, recipe.id DESC`,
     )
-    .all()
-    .map((row) => recipeSummarySchema.parse(row));
+    .all({ words: JSON.stringify(search), tags: JSON.stringify(tag) })
+    .map((row) => {
+      const tags: unknown = JSON.parse(String(row.tags));
+      return recipeSummarySchema.parse({ ...row, tags });
+    });
 }
 
 /** Finds a whole recipe, or null if it's missing. */
@@ -128,7 +172,8 @@ function addRecipe(db: DatabaseSync, recipe: NewRecipe): RecipeSummary {
     insertLines(db, id, recipe);
     insertTags(db, id, recipe.tags);
 
-    return { id, title, servings, prepMinutes, cookMinutes };
+    const tags = recipe.tags.toSorted();
+    return { id, title, servings, prepMinutes, cookMinutes, tags };
   });
 }
 
@@ -164,7 +209,8 @@ function updateRecipe(
     insertLines(db, id, recipe);
     insertTags(db, id, recipe.tags);
 
-    return { id, title, servings, prepMinutes, cookMinutes };
+    const tags = recipe.tags.toSorted();
+    return { id, title, servings, prepMinutes, cookMinutes, tags };
   });
 }
 

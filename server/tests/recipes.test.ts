@@ -146,6 +146,7 @@ describe('POST /api/recipes', () => {
       servings: 4,
       prepMinutes: 10,
       cookMinutes: 0,
+      tags: soup.tags,
     });
     expect(await getJson(url)).toEqual([recipe]);
   });
@@ -156,7 +157,14 @@ describe('POST /api/recipes', () => {
     await post(url, { title, ingredients, steps, tags });
 
     expect(await getJson(url)).toEqual([
-      { id: 1, title, servings: null, prepMinutes: null, cookMinutes: null },
+      {
+        id: 1,
+        title,
+        servings: null,
+        prepMinutes: null,
+        cookMinutes: null,
+        tags,
+      },
     ]);
   });
 
@@ -336,6 +344,7 @@ describe('PUT /api/recipes/:id', () => {
       servings: null,
       prepMinutes: 5,
       cookMinutes: 90,
+      tags: stew.tags,
     });
     expect(await getJson(`${url}/1`)).toEqual({ id: 1, ...stew });
     expect(await getJson(`${url}/2`)).toEqual({

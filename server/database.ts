@@ -15,6 +15,10 @@ export function openDatabase(
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
 
   const db = new DatabaseSync(path);
+  // SQLite's own lower() only changes A to Z, not letters such as É
+  db.function('lower_unicode', { deterministic: true }, (text) =>
+    String(text).toLowerCase(),
+  );
   try {
     migrate(db, migrationsDir);
   } catch (error) {

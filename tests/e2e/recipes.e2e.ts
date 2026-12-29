@@ -233,7 +233,16 @@ test('fits a phone screen without scrolling sideways', async ({ page }) => {
   const title = 'Unbreakable'.repeat(10);
   await page.route(RECIPES_URL, (route) =>
     route.fulfill({
-      json: [{ id: 1, title, servings: 4, prepMinutes: 100, cookMinutes: 100 }],
+      json: [
+        {
+          id: 1,
+          title,
+          servings: 4,
+          prepMinutes: 100,
+          cookMinutes: 100,
+          tags: [],
+        },
+      ],
     }),
   );
   await page.goto('/');
@@ -306,6 +315,7 @@ test('fits a long recipe on a phone screen', async ({ page }) => {
     servings: 4,
     prepMinutes: 100,
     cookMinutes: 100,
+    tags: [long],
   };
   await page.route(RECIPES_URL, (route) => route.fulfill({ json: [summary] }));
   await page.route('**/api/recipes/1', (route) =>
@@ -314,7 +324,6 @@ test('fits a long recipe on a phone screen', async ({ page }) => {
         ...summary,
         ingredients: [unparsed(long)],
         steps: [long],
-        tags: [long],
       },
     }),
   );
