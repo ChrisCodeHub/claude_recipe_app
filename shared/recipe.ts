@@ -5,15 +5,40 @@ const SERVINGS = 'Enter a whole number, 1 or more';
 
 const minutes = z.int(MINUTES).nonnegative(MINUTES).nullable().default(null);
 
+export const UNITS = ['g', 'kg', 'ml', 'l', 'tsp', 'tbsp'] as const;
+export type Unit = (typeof UNITS)[number];
+
+const QUANTITY = 'Enter a number above 0';
+
+/**
+ * An ingredient line, with the values parsed from it or corrected by the user.
+ * An unparsed line has no quantity or unit, and its whole text as the name.
+ */
+export const ingredientSchema = z
+  .object({
+    // Not trimmed, because each line is kept exactly as typed
+    originalText: z
+      .string()
+      .refine((line) => line.trim() !== '', 'Must not be blank'),
+    quantity: z.number(QUANTITY).positive(QUANTITY).nullable(),
+    // Null for counts, such as "2 eggs"
+    unit: z.enum(UNITS, 'Choose a unit from the list').nullable(),
+    name: z.string().trim().min(1, 'Enter a name'),
+  })
+  .refine(({ quantity, unit }) => unit === null || quantity !== null, {
+    path: ['quantity'],
+    error: 'Enter a quantity, or remove the unit',
+  });
+export type Ingredient = z.output<typeof ingredientSchema>;
+
 /** What the API accepts when adding a recipe. */
 export const newRecipeSchema = z.object({
   title: z.string().trim().min(1, 'Enter a title'),
   servings: z.int(SERVINGS).positive(SERVINGS).nullable().default(null),
   prepMinutes: minutes,
   cookMinutes: minutes,
-  // Not trimmed, because each line is kept exactly as typed
   ingredients: z
-    .array(z.string().refine((line) => line.trim() !== '', 'Must not be blank'))
+    .array(ingredientSchema)
     .min(1, 'Enter at least one ingredient'),
   steps: z
     .array(z.string().trim().min(1, 'Must not be blank'))
@@ -31,9 +56,9 @@ export const recipeSummarySchema = z.object({
 });
 export type RecipeSummary = z.output<typeof recipeSummarySchema>;
 
-/** A whole recipe, with its ingredient lines exactly as typed. */
+/** A whole recipe, with its ingredients and steps in order. */
 export const recipeSchema = recipeSummarySchema.extend({
-  ingredients: z.array(z.string()),
+  ingredients: z.array(ingredientSchema),
   steps: z.array(z.string()),
 });
 export type Recipe = z.output<typeof recipeSchema>;

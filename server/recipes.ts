@@ -89,10 +89,12 @@ function getRecipe(db: DatabaseSync, id: number): Recipe | null {
 
   const ingredients = db
     .prepare(
-      'SELECT original_text FROM ingredient WHERE recipe_id = ? ORDER BY position',
+      `SELECT original_text AS originalText, quantity, unit, name
+       FROM ingredient
+       WHERE recipe_id = ?
+       ORDER BY position`,
     )
-    .all(id)
-    .map((row) => row.original_text);
+    .all(id);
   const steps = db
     .prepare('SELECT text FROM step WHERE recipe_id = ? ORDER BY position')
     .all(id)
@@ -166,13 +168,15 @@ function insertLines(
   id: number,
   { ingredients, steps }: NewRecipe,
 ): void {
-  // Not parsed yet, so the whole line is the name, with no quantity or unit
   const insertIngredient = db.prepare(
-    `INSERT INTO ingredient (recipe_id, position, original_text, name)
-     VALUES (?, ?, ?, ?)`,
+    `INSERT INTO ingredient
+       (recipe_id, position, original_text, quantity, unit, name)
+     VALUES (?, ?, ?, ?, ?, ?)`,
   );
-  for (const [position, line] of ingredients.entries()) {
-    insertIngredient.run(id, position, line, line.trim());
+  // Saved as sent, not parsed again, which could undo the user's corrections
+  for (const [position, ingredient] of ingredients.entries()) {
+    const { originalText, quantity, unit, name } = ingredient;
+    insertIngredient.run(id, position, originalText, quantity, unit, name);
   }
 
   const insertStep = db.prepare(

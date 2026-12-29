@@ -1,8 +1,15 @@
-import { Alert, Button, Stack, TextField, Typography } from '@mui/material';
+import { Button, Stack, TextField, Typography } from '@mui/material';
 import { useState, type ChangeEvent, type SubmitEvent } from 'react';
 import { z } from 'zod';
-import { newRecipeSchema, type Recipe } from '../shared/recipe.ts';
-import { addRecipe, isNotFound, updateRecipe } from './api.ts';
+import { parseIngredient } from '../shared/parseIngredient.ts';
+import {
+  newRecipeSchema,
+  type NewRecipe,
+  type Recipe,
+} from '../shared/recipe.ts';
+import { addRecipe, updateRecipe } from './api.ts';
+import { IngredientReview } from './IngredientReview.tsx';
+import { fromSaved, reviewIngredients } from './reviewIngredients.ts';
 
 // In the order they appear, so the first invalid one can be focused
 const FIELDS = [
@@ -38,19 +45,25 @@ type Props = {
 export function RecipeForm({ recipe, onSaved, onCancel }: Props) {
   const [values, setValues] = useState(recipe ? toValues(recipe) : EMPTY);
   const [errors, setErrors] = useState<Errors>({});
+  // Kept while going back and forth, so that corrections aren't lost
+  const [drafts, setDrafts] = useState(
+    recipe?.ingredients.map(fromSaved) ?? [],
+  );
+  /** The valid recipe whose ingredients are being reviewed, if any. */
+  const [reviewing, setReviewing] = useState<NewRecipe | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<unknown>(null);
 
   function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    setSaveError(null);
+    const lines = toLines(values.ingredients);
 
     const result = newRecipeSchema.safeParse({
       title: values.title,
       servings: toNumber(values.servings),
       prepMinutes: toNumber(values.prepMinutes),
       cookMinutes: toNumber(values.cookMinutes),
-      ingredients: toLines(values.ingredients),
+      ingredients: lines.map(parseIngredient),
       steps: toLines(values.steps),
     });
     if (!result.success) {
@@ -64,10 +77,17 @@ export function RecipeForm({ recipe, onSaved, onCancel }: Props) {
     }
 
     setErrors({});
+    setSaveError(null);
+    setDrafts(reviewIngredients(lines, drafts));
+    setReviewing(result.data);
+  }
+
+  function save(newRecipe: NewRecipe) {
+    setSaveError(null);
     setSaving(true);
     const saved = recipe
-      ? updateRecipe(recipe.id, result.data)
-      : addRecipe(result.data);
+      ? updateRecipe(recipe.id, newRecipe)
+      : addRecipe(newRecipe);
     saved.then(onSaved, (error: unknown) => {
       setSaving(false);
       setSaveError(error);
@@ -83,9 +103,21 @@ export function RecipeForm({ recipe, onSaved, onCancel }: Props) {
         setValues({ ...values, [name]: event.target.value }),
       error: Boolean(errors[name]),
       helperText: errors[name]?.[0] ?? hint,
-      disabled: saving,
       fullWidth: true,
     };
+  }
+
+  if (reviewing) {
+    return (
+      <IngredientReview
+        drafts={drafts}
+        saving={saving}
+        saveError={saveError}
+        onChange={setDrafts}
+        onSave={(ingredients) => save({ ...reviewing, ingredients })}
+        onBack={() => setReviewing(null)}
+      />
+    );
   }
 
   const numeric = { htmlInput: { inputMode: 'numeric' } } as const;
@@ -127,20 +159,11 @@ export function RecipeForm({ recipe, onSaved, onCancel }: Props) {
         minRows={4}
         {...field('steps', 'One per line')}
       />
-      {Boolean(saveError) && (
-        <Alert severity="error">
-          {isNotFound(saveError)
-            ? 'This recipe no longer exists, so it can’t be saved. Someone may have deleted it. Your text is still here, so you can copy it into a new recipe.'
-            : 'The recipe couldn’t be saved, but your text is still here. Check that the server is running, then try again.'}
-        </Alert>
-      )}
       <Stack direction="row" spacing={2}>
-        <Button type="submit" variant="contained" disabled={saving}>
-          {saving ? 'Saving…' : 'Save recipe'}
+        <Button type="submit" variant="contained">
+          Review ingredients
         </Button>
-        <Button onClick={onCancel} disabled={saving}>
-          Cancel
-        </Button>
+        <Button onClick={onCancel}>Cancel</Button>
       </Stack>
     </Stack>
   );
@@ -152,7 +175,9 @@ function toValues(recipe: Recipe): Values {
     servings: String(recipe.servings ?? ''),
     prepMinutes: String(recipe.prepMinutes ?? ''),
     cookMinutes: String(recipe.cookMinutes ?? ''),
-    ingredients: recipe.ingredients.join('\n'),
+    ingredients: recipe.ingredients
+      .map(({ originalText }) => originalText)
+      .join('\n'),
     steps: recipe.steps.join('\n'),
   };
 }

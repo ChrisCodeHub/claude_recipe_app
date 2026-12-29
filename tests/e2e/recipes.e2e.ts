@@ -3,6 +3,11 @@ import { expect, test, type Page } from '@playwright/test';
 // The tests share one database, so each uses its own recipe titles
 const RECIPES_URL = '**/api/recipes';
 
+/** An ingredient as it is saved without being parsed. */
+function unparsed(line: string) {
+  return { originalText: line, quantity: null, unit: null, name: line.trim() };
+}
+
 async function openForm(page: Page): Promise<void> {
   await page.goto('/');
   await page.getByRole('button', { name: 'Add recipe' }).click();
@@ -21,13 +26,54 @@ async function addRecipe(page: Page, title: string): Promise<string> {
       title,
       servings: 4,
       cookMinutes: 20,
-      ingredients: ['  ½ tsp salt', '2 leeks'],
+      ingredients: ['  ½ tsp salt', '2 leeks'].map(unparsed),
       steps: ['Chop', 'Boil'],
     },
   });
   expect(res.status()).toBe(201);
   const { id } = (await res.json()) as { id: number };
   return `/api/recipes/${id}`;
+}
+
+async function openReview(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Review ingredients' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Review ingredients' }),
+  ).toBeVisible();
+}
+
+/** Saves the form without correcting any ingredients. */
+async function reviewAndSave(page: Page): Promise<void> {
+  await openReview(page);
+  await page.getByRole('button', { name: 'Save recipe' }).click();
+}
+
+/** Finds the review fields for an ingredient line. */
+function reviewFields(page: Page, line: string) {
+  const group = page.getByRole('group', { name: line, exact: true });
+  return {
+    quantity: group.getByLabel('Quantity'),
+    unit: group.getByLabel('Unit'),
+    name: group.getByLabel('Name'),
+  };
+}
+
+async function expectReview(
+  page: Page,
+  line: string,
+  [quantity, unit, name]: [string, string, string],
+): Promise<void> {
+  const fields = reviewFields(page, line);
+  await expect(fields.quantity).toHaveValue(quantity);
+  await expect(fields.unit).toHaveValue(unit);
+  await expect(fields.name).toHaveValue(name);
+}
+
+async function savedIngredients(page: Page, address: string): Promise<unknown> {
+  const recipe = (await (await page.request.get(address)).json()) as {
+    ingredients: unknown;
+  };
+  return recipe.ingredients;
 }
 
 /** Opens a recipe from the list, then its edit form. */
@@ -71,13 +117,16 @@ test('adds a recipe and lists it', async ({ page }) => {
   const request = page.waitForRequest(
     (req) => req.url().endsWith('/api/recipes') && req.method() === 'POST',
   );
-  await page.getByRole('button', { name: 'Save recipe' }).click();
+  await reviewAndSave(page);
   expect((await request).postDataJSON()).toEqual({
     title: 'Omelette',
     servings: 2,
     prepMinutes: 5,
     cookMinutes: 10,
-    ingredients: ['2 eggs', '  salt to taste'],
+    ingredients: [
+      { originalText: '2 eggs', quantity: 2, unit: null, name: 'eggs' },
+      unparsed('  salt to taste'),
+    ],
     steps: ['Beat', 'Fry'],
   });
 
@@ -92,7 +141,7 @@ test('explains what is missing or invalid', async ({ page }) => {
   await openForm(page);
   await page.getByLabel('Servings').fill('a few');
   await page.getByLabel('Cooking').fill('-5');
-  await page.getByRole('button', { name: 'Save recipe' }).click();
+  await page.getByRole('button', { name: 'Review ingredients' }).click();
 
   await expect(page.getByLabel('Title')).toBeFocused();
   await expect(page.getByLabel('Title')).toHaveAccessibleDescription(
@@ -116,11 +165,20 @@ test('keeps the typed text when saving fails', async ({ page }) => {
   await openForm(page);
   await fillRequired(page, 'Pancakes');
   await page.route(RECIPES_URL, (route) => route.abort());
+  await openReview(page);
+  await reviewFields(page, '2 eggs').name.fill('large eggs');
   await page.getByRole('button', { name: 'Save recipe' }).click();
 
   await expect(page.getByRole('alert')).toContainText('couldn’t be saved');
+  await expectReview(page, '2 eggs', ['2', '', 'large eggs']);
+  await page.getByRole('button', { name: 'Back' }).click();
   await expect(page.getByLabel('Title')).toHaveValue('Pancakes');
   await expect(page.getByLabel('Steps')).toHaveValue('Beat\nFry\n');
+
+  // The old error has gone, and the correction hasn't
+  await openReview(page);
+  await expect(page.getByRole('alert')).toBeHidden();
+  await expectReview(page, '2 eggs', ['2', '', 'large eggs']);
 
   await page.unroute(RECIPES_URL);
   await page.getByRole('button', { name: 'Save recipe' }).click();
@@ -237,7 +295,9 @@ test('fits a long recipe on a phone screen', async ({ page }) => {
   };
   await page.route(RECIPES_URL, (route) => route.fulfill({ json: [summary] }));
   await page.route('**/api/recipes/1', (route) =>
-    route.fulfill({ json: { ...summary, ingredients: [long], steps: [long] } }),
+    route.fulfill({
+      json: { ...summary, ingredients: [unparsed(long)], steps: [long] },
+    }),
   );
   await page.goto('/');
   await page.getByRole('button', { name: long }).click();
@@ -271,7 +331,7 @@ test('edits a recipe', async ({ page }) => {
   await page.getByLabel('Servings').fill('');
   await page.getByLabel('Preparation').fill('5');
   await page.getByLabel('Steps').fill('Chop\nBoil\nServe');
-  await page.getByRole('button', { name: 'Save recipe' }).click();
+  await reviewAndSave(page);
 
   // Back on the recipe, showing what was saved
   await expect(
@@ -279,13 +339,21 @@ test('edits a recipe', async ({ page }) => {
   ).toBeVisible();
   await expect(page.getByText('Prep 5 min · Cook 20 min')).toBeVisible();
 
-  // The untouched ingredients keep their exact spacing
+  // The untouched lines keep their exact spacing, and are now parsed
   expect(await (await page.request.get(address)).json()).toMatchObject({
     title: 'Leek risotto',
     servings: null,
     prepMinutes: 5,
     cookMinutes: 20,
-    ingredients: ['  ½ tsp salt', '2 leeks'],
+    ingredients: [
+      {
+        originalText: '  ½ tsp salt',
+        quantity: 0.5,
+        unit: 'tsp',
+        name: 'salt',
+      },
+      { originalText: '2 leeks', quantity: 2, unit: null, name: 'leeks' },
+    ],
     steps: ['Chop', 'Boil', 'Serve'],
   });
 
@@ -296,6 +364,158 @@ test('edits a recipe', async ({ page }) => {
   await expect(
     page.getByRole('button', { name: 'Plain risotto' }),
   ).toBeHidden();
+});
+
+test('keeps corrections when a recipe is edited again', async ({ page }) => {
+  // Saved unparsed, like the recipes from before the parser existed
+  const address = await addRecipe(page, 'Old broth');
+  await openEditForm(page, 'Old broth');
+  await openReview(page);
+  await expectReview(page, '½ tsp salt', ['0.5', 'tsp', 'salt']);
+  await expectReview(page, '2 leeks', ['2', '', 'leeks']);
+
+  const salt = reviewFields(page, '½ tsp salt');
+  await salt.quantity.fill('1 1/2');
+  await salt.unit.selectOption('tbsp');
+  await salt.name.fill('sea salt');
+  await page.getByRole('button', { name: 'Save recipe' }).click();
+
+  // The recipe still shows the line as typed
+  await expect(
+    page.getByRole('list', { name: 'Ingredients' }).getByRole('listitem'),
+  ).toHaveText(['½ tsp salt', '2 leeks']);
+  const corrected = [
+    {
+      originalText: '  ½ tsp salt',
+      quantity: 1.5,
+      unit: 'tbsp',
+      name: 'sea salt',
+    },
+    { originalText: '2 leeks', quantity: 2, unit: null, name: 'leeks' },
+  ];
+  expect(await savedIngredients(page, address)).toEqual(corrected);
+
+  await page.getByRole('button', { name: 'Edit recipe' }).click();
+  await page.getByLabel('Title').fill('New broth');
+  await openReview(page);
+  await expectReview(page, '½ tsp salt', ['1.5', 'tbsp', 'sea salt']);
+  await page.getByRole('button', { name: 'Save recipe' }).click();
+  await expect(page.getByRole('heading', { name: 'New broth' })).toBeVisible();
+  expect(await savedIngredients(page, address)).toEqual(corrected);
+});
+
+test('keeps text and corrections when going back', async ({ page }) => {
+  await openForm(page);
+  await fillRequired(page, 'Fried eggs');
+  await openReview(page);
+  await reviewFields(page, '2 eggs').name.fill('duck eggs');
+  await page.getByRole('button', { name: 'Back' }).click();
+
+  await expect(page.getByLabel('Title')).toHaveValue('Fried eggs');
+  await expect(page.getByLabel('Ingredients')).toHaveValue(
+    '2 eggs\n\n  salt to taste',
+  );
+  await expect(page.getByLabel('Steps')).toHaveValue('Beat\nFry\n');
+
+  await page.getByLabel('Ingredients').fill('10g butter\n2 eggs');
+  await openReview(page);
+  await expect(page.getByRole('group')).toHaveCount(2);
+  await expectReview(page, '10g butter', ['10', 'g', 'butter']);
+  await expectReview(page, '2 eggs', ['2', '', 'duck eggs']);
+});
+
+test('explains corrections that are invalid', async ({ page }) => {
+  await openForm(page);
+  await fillRequired(page, 'Scrambled eggs');
+  await openReview(page);
+  const eggs = reviewFields(page, '2 eggs');
+  const salt = reviewFields(page, 'salt to taste');
+  await expect(eggs.quantity).toBeFocused();
+  await eggs.name.fill(' ');
+  await salt.quantity.fill('a pinch');
+  await page.getByRole('button', { name: 'Save recipe' }).click();
+
+  await expect(eggs.name).toBeFocused();
+  await expect(eggs.name).toHaveAccessibleDescription('Enter a name');
+  await expect(salt.quantity).toHaveAccessibleDescription(
+    'Enter a number above 0',
+  );
+
+  await eggs.name.fill('eggs');
+  await salt.quantity.fill('');
+  await salt.unit.selectOption('g');
+  await page.getByRole('button', { name: 'Save recipe' }).click();
+  await expect(salt.quantity).toBeFocused();
+  await expect(salt.quantity).toHaveAccessibleDescription(
+    'Enter a quantity, or remove the unit',
+  );
+
+  await salt.unit.selectOption('None');
+  await page.getByRole('button', { name: 'Save recipe' }).click();
+  await expect(
+    page.getByRole('button', { name: 'Scrambled eggs' }),
+  ).toBeVisible();
+});
+
+test('corrects a unit typo only when asked to', async ({ page }) => {
+  await openForm(page);
+  await page.getByLabel('Title').fill('Syrup');
+  await page
+    .getByLabel('Ingredients')
+    .fill('2 tbps of sugar\n3 tps honey\n2 cloves');
+  await page.getByLabel('Steps').fill('Heat');
+  await openReview(page);
+
+  const suggestions = page.getByRole('button', { name: 'Did you mean' });
+  await expect(suggestions).toHaveText([
+    'Did you mean tbsp?',
+    'Did you mean tsp?',
+  ]);
+  await expectReview(page, '2 tbps of sugar', ['2', '', 'tbps of sugar']);
+
+  await suggestions.first().click();
+  await expectReview(page, '2 tbps of sugar', ['2', 'tbsp', 'sugar']);
+  await expect(reviewFields(page, '2 tbps of sugar').unit).toBeFocused();
+  await expect(suggestions).toHaveText(['Did you mean tsp?']);
+
+  const request = page.waitForRequest(
+    (req) => req.url().endsWith('/api/recipes') && req.method() === 'POST',
+  );
+  await page.getByRole('button', { name: 'Save recipe' }).click();
+  expect((await request).postDataJSON()).toMatchObject({
+    ingredients: [
+      {
+        originalText: '2 tbps of sugar',
+        quantity: 2,
+        unit: 'tbsp',
+        name: 'sugar',
+      },
+      // The ignored suggestion changes nothing
+      {
+        originalText: '3 tps honey',
+        quantity: 3,
+        unit: null,
+        name: 'tps honey',
+      },
+      { originalText: '2 cloves', quantity: 2, unit: null, name: 'cloves' },
+    ],
+  });
+  await expect(page.getByRole('button', { name: 'Syrup' })).toBeVisible();
+});
+
+test('fits the ingredient review on a phone screen', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  const long = 'Unbreakable'.repeat(10);
+  await openForm(page);
+  await page.getByLabel('Title').fill('Narrow');
+  await page.getByLabel('Ingredients').fill(`${long}\n2 tbps ${long}`);
+  await page.getByLabel('Steps').fill('Mix');
+  await openReview(page);
+
+  await expect(
+    page.getByRole('button', { name: 'Did you mean tbsp?' }),
+  ).toBeVisible();
+  await expectNoSidewaysScroll(page);
 });
 
 test('changes nothing when an edit is cancelled', async ({ page }) => {
@@ -313,7 +533,7 @@ test('does not save an edit that is invalid', async ({ page }) => {
   await addRecipe(page, 'Needs a title');
   await openEditForm(page, 'Needs a title');
   await page.getByLabel('Title').fill(' ');
-  await page.getByRole('button', { name: 'Save recipe' }).click();
+  await page.getByRole('button', { name: 'Review ingredients' }).click();
 
   await expect(page.getByLabel('Title')).toHaveAccessibleDescription(
     'Enter a title',
@@ -329,10 +549,9 @@ test('keeps the edited text when saving fails', async ({ page }) => {
   await openEditForm(page, 'Flaky pie');
   await page.getByLabel('Title').fill('Flakier pie');
   await page.route(`**${address}`, (route) => route.abort());
-  await page.getByRole('button', { name: 'Save recipe' }).click();
+  await reviewAndSave(page);
 
   await expect(page.getByRole('alert')).toContainText('couldn’t be saved');
-  await expect(page.getByLabel('Title')).toHaveValue('Flakier pie');
 
   await page.unroute(`**${address}`);
   await page.getByRole('button', { name: 'Save recipe' }).click();
@@ -348,9 +567,10 @@ test('says when a recipe is deleted during an edit', async ({ page }) => {
 
   // Someone else deletes it while the form is open
   expect((await page.request.delete(address)).status()).toBe(204);
-  await page.getByRole('button', { name: 'Save recipe' }).click();
+  await reviewAndSave(page);
 
   await expect(page.getByRole('alert')).toContainText('no longer exists');
+  await page.getByRole('button', { name: 'Back' }).click();
   await expect(page.getByLabel('Title')).toHaveValue('Rescued cake');
 });
 

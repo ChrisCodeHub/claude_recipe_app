@@ -90,7 +90,11 @@ function Details({ recipe }: { recipe: Recipe }) {
         {recipe.title}
       </Typography>
       <Typography color="textSecondary">{describeRecipe(recipe)}</Typography>
-      <Lines title="Ingredients" as="ul" lines={recipe.ingredients} />
+      <Lines
+        title="Ingredients"
+        as="ul"
+        lines={recipe.ingredients.map(({ originalText }) => originalText)}
+      />
       <Lines title="Steps" as="ol" lines={recipe.steps} />
     </Box>
   );

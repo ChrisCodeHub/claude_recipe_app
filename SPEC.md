@@ -26,13 +26,18 @@ The project is also a sandbox for learning Claude Code, so it is built in small,
 - The user types or pastes one ingredient per line, such as `200 g plain flour`.
 - The app splits each line into quantity, unit and name, and shows the result for correction before saving.
 - Recognised units: g, kg, ml, l, tsp, tbsp. Common spellings such as `grams` and `tablespoons` also work.
+- A recognised unit can touch the number, so `200g flour` is the same as `200 g flour`.
+- The word `of` is dropped straight after a recognised unit, so `2 tbsp of sugar` has the name `sugar`.
 - Likely typos in units, such as `tbps`, get a suggested correction on the review screen. Ingredient names are not spell-checked.
 - A line with a number but no unit is a count, such as `2 eggs`.
 - Quantities can be whole numbers, decimals or fractions, such as `1.5`, `1/2`, `½` and `1 1/2`. They are stored as decimals, so `1/3` becomes `0.333`, and the original line is what recipes display.
+- A range, such as `2-3 carrots` or `2 to 3 carrots`, is treated as unparsed, because only one quantity can be stored.
+- A number that seems to have a space in its thousands, such as `1 000 g flour`, is treated as unparsed. `1 400g tin tomatoes` is still a count of 1.
 - A line that can't be parsed, such as `salt to taste`, is kept with the whole text as its name. It never blocks saving.
 - The parser has a list of known but unsupported units: cup, oz, lb, fl oz and pint. A line using one, such as `2 cups flour`, is not converted. It is treated as unparsed, so `cups flour` is never saved as an ingredient name.
 - Any other word after a number is part of the name, so `2 cloves garlic` is a count of 2 with the name `cloves garlic`.
 - The original line is always kept exactly as typed. Corrections change only the quantity, unit and name.
+- When a recipe is edited, lines whose text hasn't changed keep their corrections. New and changed lines are parsed.
 
 ### Search and tags
 
