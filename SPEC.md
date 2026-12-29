@@ -46,6 +46,12 @@ The project is also a sandbox for learning Claude Code, so it is built in small,
 - JPEG, PNG and WebP are accepted, up to 10 MB.
 - The server checks the file's actual content, not only its extension.
 
+### API status
+
+- A small icon in the top left corner shows whether the page can reach the API: a slowly pulsing green dot when online, a red cross when offline.
+- The page checks when it loads, every 30 seconds, and when the user returns to the tab.
+- The icon has a text label for screen readers and doesn't pulse if the device is set to reduce motion.
+
 ## Data model
 
 **Recipe**

@@ -1,0 +1,146 @@
+import { Alert, Button, Stack, TextField, Typography } from '@mui/material';
+import { useState, type ChangeEvent, type SubmitEvent } from 'react';
+import { z } from 'zod';
+import { newRecipeSchema } from '../shared/recipe.ts';
+import { addRecipe } from './api.ts';
+
+// In the order they appear, so the first invalid one can be focused
+const FIELDS = [
+  'title',
+  'servings',
+  'prepMinutes',
+  'cookMinutes',
+  'ingredients',
+  'steps',
+] as const;
+
+type Field = (typeof FIELDS)[number];
+type Errors = Partial<Record<Field, string[]>>;
+
+const EMPTY: Record<Field, string> = {
+  title: '',
+  servings: '',
+  prepMinutes: '',
+  cookMinutes: '',
+  ingredients: '',
+  steps: '',
+};
+
+type Props = { onSaved: () => void; onCancel: () => void };
+
+export function RecipeForm({ onSaved, onCancel }: Props) {
+  const [values, setValues] = useState(EMPTY);
+  const [errors, setErrors] = useState<Errors>({});
+  const [saving, setSaving] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
+
+  function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSaveFailed(false);
+
+    const result = newRecipeSchema.safeParse({
+      title: values.title,
+      servings: toNumber(values.servings),
+      prepMinutes: toNumber(values.prepMinutes),
+      cookMinutes: toNumber(values.cookMinutes),
+      ingredients: toLines(values.ingredients),
+      steps: toLines(values.steps),
+    });
+    if (!result.success) {
+      const { fieldErrors } = z.flattenError(result.error);
+      setErrors(fieldErrors);
+      const firstInvalid = FIELDS.find((field) => fieldErrors[field]);
+      event.currentTarget
+        .querySelector<HTMLElement>(`[name="${firstInvalid}"]`)
+        ?.focus();
+      return;
+    }
+
+    setErrors({});
+    setSaving(true);
+    addRecipe(result.data).then(onSaved, () => {
+      setSaving(false);
+      setSaveFailed(true);
+    });
+  }
+
+  /** The props that every text field shares. */
+  function field(name: Field, hint?: string) {
+    return {
+      name,
+      value: values[name],
+      onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+        setValues({ ...values, [name]: event.target.value }),
+      error: Boolean(errors[name]),
+      helperText: errors[name]?.[0] ?? hint,
+      disabled: saving,
+      fullWidth: true,
+    };
+  }
+
+  const numeric = { htmlInput: { inputMode: 'numeric' } } as const;
+
+  return (
+    <Stack component="form" noValidate onSubmit={handleSubmit} spacing={3}>
+      <Typography variant="h5" component="h2">
+        Add a recipe
+      </Typography>
+      <TextField label="Title" required autoFocus {...field('title')} />
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+        <TextField
+          label="Servings"
+          slotProps={numeric}
+          {...field('servings')}
+        />
+        <TextField
+          label="Preparation (minutes)"
+          slotProps={numeric}
+          {...field('prepMinutes')}
+        />
+        <TextField
+          label="Cooking (minutes)"
+          slotProps={numeric}
+          {...field('cookMinutes')}
+        />
+      </Stack>
+      <TextField
+        label="Ingredients"
+        required
+        multiline
+        minRows={4}
+        {...field('ingredients', 'One per line, such as 200 g plain flour')}
+      />
+      <TextField
+        label="Steps"
+        required
+        multiline
+        minRows={4}
+        {...field('steps', 'One per line')}
+      />
+      {saveFailed && (
+        <Alert severity="error">
+          The recipe couldn’t be saved, but your text is still here. Check that
+          the server is running, then try again.
+        </Alert>
+      )}
+      <Stack direction="row" spacing={2}>
+        <Button type="submit" variant="contained" disabled={saving}>
+          {saving ? 'Saving…' : 'Save recipe'}
+        </Button>
+        <Button onClick={onCancel} disabled={saving}>
+          Cancel
+        </Button>
+      </Stack>
+    </Stack>
+  );
+}
+
+/** Text that isn't a number becomes NaN, which the schema rejects. */
+function toNumber(text: string): number | null {
+  return text.trim() === '' ? null : Number(text);
+}
+
+/** Splits text into lines, dropping blank ones but not trimming the rest. */
+function toLines(text: string): string[] {
+  return text.split('\n').filter((line) => line.trim() !== '');
+}

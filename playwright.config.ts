@@ -1,5 +1,9 @@
 import { defineConfig, devices } from '@playwright/test';
 
+// Not the development ports, so the tests can run beside the real app
+const API_PORT = '3100';
+const CLIENT_URL = 'http://127.0.0.1:5174';
+
 export default defineConfig({
   testDir: 'tests/e2e',
   // Not .test.ts or .spec.ts, which Vitest would try to run
@@ -10,20 +14,22 @@ export default defineConfig({
   reporter: 'list',
   use: {
     ...devices['Desktop Chrome'],
-    baseURL: 'http://127.0.0.1:5173',
+    baseURL: CLIENT_URL,
     trace: 'retain-on-failure',
   },
-  // Servers that are already running are used as they are
+  // Always started fresh, because a running server could be using real recipes
   webServer: [
     {
       command: 'node server/index.ts',
-      url: 'http://127.0.0.1:3000/api/health',
-      reuseExistingServer: true,
+      env: { PORT: API_PORT, DATABASE_PATH: ':memory:' },
+      url: `http://127.0.0.1:${API_PORT}/api/health`,
+      reuseExistingServer: false,
     },
     {
-      command: 'vite client',
-      url: 'http://127.0.0.1:5173',
-      reuseExistingServer: true,
+      command: 'vite client --port 5174',
+      env: { API_PORT },
+      url: CLIENT_URL,
+      reuseExistingServer: false,
     },
   ],
 });

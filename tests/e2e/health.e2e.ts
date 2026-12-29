@@ -1,60 +1,71 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 const HEALTH_URL = '**/api/health';
 
-test('shows the API as connected', async ({ page }) => {
+function icon(page: Page, name: string) {
+  return page.getByRole('img', { name, exact: true });
+}
+
+function countAnimations(page: Page): Promise<number> {
+  return icon(page, 'API online').evaluate(
+    (svg) => svg.getAnimations({ subtree: true }).length,
+  );
+}
+
+test('shows a pulsing icon when the API is online', async ({ page }) => {
   await page.goto('/');
 
-  await expect(page.getByRole('heading', { name: 'Recipes' })).toBeVisible();
-  await expect(page.getByRole('alert')).toHaveText(/^Connected/);
+  await expect(icon(page, 'API online')).toBeVisible();
+  expect(await countAnimations(page)).toBe(1);
 });
 
-test('shows a message while checking the API', async ({ page }) => {
-  // Never answered, so the page keeps waiting
+test('does not pulse when the device reduces motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+
+  await expect(icon(page, 'API online')).toBeVisible();
+  expect(await countAnimations(page)).toBe(0);
+});
+
+test('shows an unanswered check as offline after a wait', async ({ page }) => {
   await page.route(HEALTH_URL, () => {});
   await page.goto('/');
 
-  await expect(page.getByRole('alert')).toHaveText(/^Checking/);
+  await expect(icon(page, 'Checking the API')).toBeVisible();
+  await expect(icon(page, 'API offline')).toBeVisible({ timeout: 10_000 });
 });
 
-test('shows the API as unavailable when it cannot be reached', async ({
-  page,
-}) => {
-  await page.route(HEALTH_URL, (route) => route.abort());
-  await page.goto('/');
-
-  await expect(page.getByRole('alert')).toContainText('unavailable');
-});
-
-test('shows the API as unavailable after an error status', async ({ page }) => {
+test('shows an error status as offline', async ({ page }) => {
   await page.route(HEALTH_URL, (route) =>
     route.fulfill({ status: 500, json: { status: 'ok' } }),
   );
   await page.goto('/');
 
-  await expect(page.getByRole('alert')).toContainText('unavailable');
+  await expect(icon(page, 'API offline')).toBeVisible();
 });
 
-test('shows the API as unavailable after an unexpected response', async ({
-  page,
-}) => {
+test('shows an unexpected response as offline', async ({ page }) => {
   await page.route(HEALTH_URL, (route) =>
     route.fulfill({ json: { status: 'something else' } }),
   );
   await page.goto('/');
 
-  await expect(page.getByRole('alert')).toContainText('unavailable');
+  await expect(icon(page, 'API offline')).toBeVisible();
 });
 
-test('fits a phone screen without scrolling sideways', async ({ page }) => {
-  await page.setViewportSize({ width: 360, height: 640 });
-  // The unavailable message is the longest
-  await page.route(HEALTH_URL, (route) => route.abort());
+test('notices the API going offline and coming back', async ({ page }) => {
+  await page.clock.install();
   await page.goto('/');
-  await expect(page.getByRole('alert')).toContainText('unavailable');
+  await expect(icon(page, 'API online')).toBeVisible();
 
-  const overflow = await page
-    .locator('html')
-    .evaluate((html) => html.scrollWidth - html.clientWidth);
-  expect(overflow).toBe(0);
+  await page.route(HEALTH_URL, (route) => route.abort());
+  await page.clock.runFor(30_000);
+  await expect(icon(page, 'API offline')).toBeVisible();
+
+  // Returning to the tab checks straight away
+  await page.unroute(HEALTH_URL);
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event('visibilitychange')),
+  );
+  await expect(icon(page, 'API online')).toBeVisible();
 });
