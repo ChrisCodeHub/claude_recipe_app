@@ -1,0 +1,8 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    // Code passed to evaluate() runs in the browser
+    "lib": ["ES2024", "DOM", "DOM.Iterable"]
+  },
+  "include": ["."]
+}

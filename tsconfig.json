@@ -17,5 +17,5 @@
     "noImplicitOverride": true,
     "skipLibCheck": true
   },
-  "include": ["server", "shared"]
+  "include": ["server", "shared", "playwright.config.ts"]
 }
