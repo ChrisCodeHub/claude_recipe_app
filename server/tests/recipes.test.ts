@@ -13,21 +13,50 @@ const soup = {
   steps: ['Chop', 'Boil'],
 };
 
+// What makes the soup invalid, and where the problem should be reported
+const INVALID_CHANGES: [string, object, string][] = [
+  ['a missing title', { title: undefined }, 'title'],
+  ['a blank title', { title: '  ' }, 'title'],
+  ['no ingredients', { ingredients: [] }, 'ingredients'],
+  ['a blank ingredient', { ingredients: ['egg', ' '] }, 'ingredients.1'],
+  ['no steps', { steps: [] }, 'steps'],
+  ['a blank step', { steps: ['Boil', ' '] }, 'steps.1'],
+  ['zero servings', { servings: 0 }, 'servings'],
+  ['fractional servings', { servings: 1.5 }, 'servings'],
+  ['negative preparation time', { prepMinutes: -1 }, 'prepMinutes'],
+  ['fractional cooking time', { cookMinutes: 0.5 }, 'cookMinutes'],
+  ['a number sent as text', { cookMinutes: '20' }, 'cookMinutes'],
+];
+
+const INVALID_IDS = ['0', '-1', '1.5', '1e3', 'soup', '9007199254740993'];
+
 async function startApi(): Promise<{ db: DatabaseSync; url: string }> {
   const db = openDatabase(':memory:');
   const url = await start(createApp(db));
   return { db, url: `${url}/api/recipes` };
 }
 
-function post(url: string, body: unknown): Promise<Response> {
+function send(method: string, url: string, body: unknown): Promise<Response> {
   return fetch(url, {
-    method: 'POST',
+    method,
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
   });
 }
 
-async function list(url: string): Promise<unknown> {
+function post(url: string, body: unknown): Promise<Response> {
+  return send('POST', url, body);
+}
+
+function put(url: string, body: unknown): Promise<Response> {
+  return send('PUT', url, body);
+}
+
+function remove(url: string): Promise<Response> {
+  return fetch(url, { method: 'DELETE' });
+}
+
+async function getJson(url: string): Promise<unknown> {
   const res = await fetch(url);
   expect(res.status).toBe(200);
   return res.json();
@@ -45,7 +74,7 @@ describe('GET /api/recipes', () => {
   it('returns an empty list when there are no recipes', async () => {
     const { url } = await startApi();
 
-    expect(await list(url)).toEqual([]);
+    expect(await getJson(url)).toEqual([]);
   });
 
   it('lists recipes newest first', async () => {
@@ -53,7 +82,7 @@ describe('GET /api/recipes', () => {
     await post(url, soup);
     await post(url, { ...soup, title: 'Bread' });
 
-    expect(await list(url)).toMatchObject([
+    expect(await getJson(url)).toMatchObject([
       { title: 'Bread' },
       { title: 'Soup' },
     ]);
@@ -74,7 +103,7 @@ describe('POST /api/recipes', () => {
       prepMinutes: 10,
       cookMinutes: 0,
     });
-    expect(await list(url)).toEqual([recipe]);
+    expect(await getJson(url)).toEqual([recipe]);
   });
 
   it('leaves servings and times empty when they are missing', async () => {
@@ -82,7 +111,7 @@ describe('POST /api/recipes', () => {
     const { title, ingredients, steps } = soup;
     await post(url, { title, ingredients, steps });
 
-    expect(await list(url)).toEqual([
+    expect(await getJson(url)).toEqual([
       { id: 1, title, servings: null, prepMinutes: null, cookMinutes: null },
     ]);
   });
@@ -127,26 +156,19 @@ describe('POST /api/recipes', () => {
     ]);
   });
 
-  it.each([
-    ['a missing title', { title: undefined }, 'title'],
-    ['a blank title', { title: '  ' }, 'title'],
-    ['no ingredients', { ingredients: [] }, 'ingredients'],
-    ['a blank ingredient', { ingredients: ['egg', ' '] }, 'ingredients.1'],
-    ['no steps', { steps: [] }, 'steps'],
-    ['a blank step', { steps: ['Boil', ' '] }, 'steps.1'],
-    ['zero servings', { servings: 0 }, 'servings'],
-    ['fractional servings', { servings: 1.5 }, 'servings'],
-    ['negative preparation time', { prepMinutes: -1 }, 'prepMinutes'],
-    ['fractional cooking time', { cookMinutes: 0.5 }, 'cookMinutes'],
-    ['a number sent as text', { cookMinutes: '20' }, 'cookMinutes'],
-  ])('returns a 400 for %s', async (_problem, change, path) => {
-    const { db, url } = await startApi();
-    const res = await post(url, { ...soup, ...change });
+  it.each(INVALID_CHANGES)(
+    'returns a 400 for %s',
+    async (_problem, change, path) => {
+      const { db, url } = await startApi();
+      const res = await post(url, { ...soup, ...change });
 
-    expect(res.status).toBe(400);
-    expect(await res.json()).toMatchObject({ issues: [{ in: 'body', path }] });
-    expect(count(db, 'recipe')).toBe(0);
-  });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({
+        issues: [{ in: 'body', path }],
+      });
+      expect(count(db, 'recipe')).toBe(0);
+    },
+  );
 
   it('saves nothing if part of the recipe fails to save', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -164,5 +186,160 @@ describe('POST /api/recipes', () => {
     // The failed save must not stop later ones
     db.exec('DROP TRIGGER fail');
     expect((await post(url, soup)).status).toBe(201);
+  });
+});
+
+describe('GET /api/recipes/:id', () => {
+  it('returns the whole recipe, with its lines as typed and in order', async () => {
+    const { url } = await startApi();
+    const ingredients = ['  ½ tsp  salt ', '2 eggs', '1 carrot'];
+    await post(url, { ...soup, ingredients });
+    await post(url, { ...soup, title: 'Bread' });
+
+    expect(await getJson(`${url}/1`)).toEqual({ id: 1, ...soup, ingredients });
+  });
+
+  it('returns a 404 for a missing recipe', async () => {
+    const { url } = await startApi();
+    const res = await fetch(`${url}/1`);
+
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: 'Recipe not found' });
+  });
+
+  it.each(INVALID_IDS)('returns a 400 for the id %s', async (id) => {
+    const { url } = await startApi();
+    const res = await fetch(`${url}/${id}`);
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({
+      issues: [{ in: 'params', path: 'id' }],
+    });
+  });
+});
+
+describe('PUT /api/recipes/:id', () => {
+  const stew = {
+    title: 'Stew',
+    servings: null,
+    prepMinutes: 5,
+    cookMinutes: 90,
+    ingredients: [' 1 onion ', '2 carrots', 'thyme'],
+    steps: ['Simmer'],
+  };
+
+  it('replaces the whole recipe and leaves others alone', async () => {
+    const { db, url } = await startApi();
+    await post(url, soup);
+    await post(url, { ...soup, title: 'Bread' });
+    const res = await put(`${url}/1`, stew);
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      id: 1,
+      title: 'Stew',
+      servings: null,
+      prepMinutes: 5,
+      cookMinutes: 90,
+    });
+    expect(await getJson(`${url}/1`)).toEqual({ id: 1, ...stew });
+    expect(await getJson(`${url}/2`)).toEqual({
+      id: 2,
+      ...soup,
+      title: 'Bread',
+    });
+    // No lines of the old soup are left behind
+    expect(count(db, 'ingredient')).toBe(5);
+    expect(count(db, 'step')).toBe(3);
+  });
+
+  it('changes when the recipe was updated, but not created', async () => {
+    const { db, url } = await startApi();
+    await post(url, soup);
+    const old = '2020-01-01T00:00:00.000Z';
+    db.prepare('UPDATE recipe SET created_at = ?, updated_at = ?').run(
+      old,
+      old,
+    );
+    const before = new Date().toISOString();
+    await put(`${url}/1`, stew);
+
+    const row = db.prepare('SELECT created_at, updated_at FROM recipe').get();
+    expect(row?.created_at).toBe(old);
+    expect(String(row?.updated_at) >= before).toBe(true);
+  });
+
+  it('returns a 404 for a missing recipe, without adding it', async () => {
+    const { db, url } = await startApi();
+
+    expect((await put(`${url}/1`, stew)).status).toBe(404);
+    expect(count(db, 'recipe')).toBe(0);
+    expect(count(db, 'ingredient')).toBe(0);
+  });
+
+  it.each(INVALID_CHANGES)(
+    'returns a 400 for %s, changing nothing',
+    async (_problem, change, path) => {
+      const { url } = await startApi();
+      await post(url, soup);
+      const res = await put(`${url}/1`, { ...stew, ...change });
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({
+        issues: [{ in: 'body', path }],
+      });
+      expect(await getJson(`${url}/1`)).toEqual({ id: 1, ...soup });
+    },
+  );
+
+  it.each(INVALID_IDS)('returns a 400 for the id %s', async (id) => {
+    const { url } = await startApi();
+
+    expect((await put(`${url}/${id}`, stew)).status).toBe(400);
+  });
+
+  it('keeps the old recipe if part of the new one fails to save', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { db, url } = await startApi();
+    await post(url, soup);
+    db.exec(`
+      CREATE TRIGGER fail BEFORE INSERT ON step
+      BEGIN SELECT RAISE(ABORT, 'test failure'); END
+    `);
+
+    expect((await put(`${url}/1`, stew)).status).toBe(500);
+    expect(await getJson(`${url}/1`)).toEqual({ id: 1, ...soup });
+  });
+});
+
+describe('DELETE /api/recipes/:id', () => {
+  it('deletes the recipe and its lines, and leaves others alone', async () => {
+    const { db, url } = await startApi();
+    await post(url, soup);
+    await post(url, { ...soup, title: 'Bread' });
+    const res = await remove(`${url}/1`);
+
+    expect(res.status).toBe(204);
+    expect(await res.text()).toBe('');
+    expect((await fetch(`${url}/1`)).status).toBe(404);
+    expect(await getJson(url)).toMatchObject([{ id: 2, title: 'Bread' }]);
+    expect(await getJson(`${url}/2`)).toMatchObject({
+      ingredients: soup.ingredients,
+      steps: soup.steps,
+    });
+    expect(count(db, 'ingredient')).toBe(2);
+    expect(count(db, 'step')).toBe(2);
+  });
+
+  it('returns a 404 for a missing recipe', async () => {
+    const { url } = await startApi();
+
+    expect((await remove(`${url}/1`)).status).toBe(404);
+  });
+
+  it.each(INVALID_IDS)('returns a 400 for the id %s', async (id) => {
+    const { url } = await startApi();
+
+    expect((await remove(`${url}/${id}`)).status).toBe(400);
   });
 });

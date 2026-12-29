@@ -1,9 +1,12 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { Router } from 'express';
+import { Router, type Response } from 'express';
 import {
   newRecipeSchema,
+  recipeParamsSchema,
+  recipeSchema,
   recipeSummarySchema,
   type NewRecipe,
+  type Recipe,
   type RecipeSummary,
 } from '../shared/recipe.ts';
 import { transaction } from './database.ts';
@@ -23,7 +26,40 @@ export function recipeRoutes(db: DatabaseSync): Router {
     }),
   );
 
+  router.get(
+    '/:id',
+    validated({ params: recipeParamsSchema }, ({ params }, _req, res) => {
+      const recipe = getRecipe(db, params.id);
+      if (recipe) res.json(recipe);
+      else notFound(res);
+    }),
+  );
+
+  router.put(
+    '/:id',
+    validated(
+      { params: recipeParamsSchema, body: newRecipeSchema },
+      ({ params, body }, _req, res) => {
+        const recipe = updateRecipe(db, params.id, body);
+        if (recipe) res.json(recipe);
+        else notFound(res);
+      },
+    ),
+  );
+
+  router.delete(
+    '/:id',
+    validated({ params: recipeParamsSchema }, ({ params }, _req, res) => {
+      if (deleteRecipe(db, params.id)) res.status(204).end();
+      else notFound(res);
+    }),
+  );
+
   return router;
+}
+
+function notFound(res: Response): void {
+  res.status(404).json({ error: 'Recipe not found' });
 }
 
 /** Lists every recipe, newest first. */
@@ -39,6 +75,32 @@ function listRecipes(db: DatabaseSync): RecipeSummary[] {
     .map((row) => recipeSummarySchema.parse(row));
 }
 
+/** Finds a recipe with its ingredients and steps, or null if it's missing. */
+function getRecipe(db: DatabaseSync, id: number): Recipe | null {
+  const recipe = db
+    .prepare(
+      `SELECT id, title, servings,
+         prep_minutes AS prepMinutes, cook_minutes AS cookMinutes
+       FROM recipe
+       WHERE id = ?`,
+    )
+    .get(id);
+  if (!recipe) return null;
+
+  const ingredients = db
+    .prepare(
+      'SELECT original_text FROM ingredient WHERE recipe_id = ? ORDER BY position',
+    )
+    .all(id)
+    .map((row) => row.original_text);
+  const steps = db
+    .prepare('SELECT text FROM step WHERE recipe_id = ? ORDER BY position')
+    .all(id)
+    .map((row) => row.text);
+
+  return recipeSchema.parse({ ...recipe, ingredients, steps });
+}
+
 function addRecipe(db: DatabaseSync, recipe: NewRecipe): RecipeSummary {
   const { title, servings, prepMinutes, cookMinutes } = recipe;
 
@@ -52,23 +114,71 @@ function addRecipe(db: DatabaseSync, recipe: NewRecipe): RecipeSummary {
       )
       .run(title, servings, prepMinutes, cookMinutes, now, now);
     const id = Number(lastInsertRowid);
-
-    // Not parsed yet, so the whole line is the name, with no quantity or unit
-    const insertIngredient = db.prepare(
-      `INSERT INTO ingredient (recipe_id, position, original_text, name)
-       VALUES (?, ?, ?, ?)`,
-    );
-    for (const [position, line] of recipe.ingredients.entries()) {
-      insertIngredient.run(id, position, line, line.trim());
-    }
-
-    const insertStep = db.prepare(
-      'INSERT INTO step (recipe_id, position, text) VALUES (?, ?, ?)',
-    );
-    for (const [position, text] of recipe.steps.entries()) {
-      insertStep.run(id, position, text);
-    }
+    insertLines(db, id, recipe);
 
     return { id, title, servings, prepMinutes, cookMinutes };
   });
+}
+
+/** Replaces everything in a recipe. Returns null if it's missing. */
+function updateRecipe(
+  db: DatabaseSync,
+  id: number,
+  recipe: NewRecipe,
+): RecipeSummary | null {
+  const { title, servings, prepMinutes, cookMinutes } = recipe;
+
+  return transaction(db, () => {
+    const { changes } = db
+      .prepare(
+        `UPDATE recipe
+         SET title = ?, servings = ?, prep_minutes = ?, cook_minutes = ?,
+           updated_at = ?
+         WHERE id = ?`,
+      )
+      .run(
+        title,
+        servings,
+        prepMinutes,
+        cookMinutes,
+        new Date().toISOString(),
+        id,
+      );
+    if (changes === 0) return null;
+
+    db.prepare('DELETE FROM ingredient WHERE recipe_id = ?').run(id);
+    db.prepare('DELETE FROM step WHERE recipe_id = ?').run(id);
+    insertLines(db, id, recipe);
+
+    return { id, title, servings, prepMinutes, cookMinutes };
+  });
+}
+
+/** Deletes a recipe permanently. Returns false if it's missing. */
+function deleteRecipe(db: DatabaseSync, id: number): boolean {
+  // The database deletes its ingredients and steps too
+  return db.prepare('DELETE FROM recipe WHERE id = ?').run(id).changes !== 0;
+}
+
+/** Saves the ingredients and steps of a recipe that has none yet. */
+function insertLines(
+  db: DatabaseSync,
+  id: number,
+  { ingredients, steps }: NewRecipe,
+): void {
+  // Not parsed yet, so the whole line is the name, with no quantity or unit
+  const insertIngredient = db.prepare(
+    `INSERT INTO ingredient (recipe_id, position, original_text, name)
+     VALUES (?, ?, ?, ?)`,
+  );
+  for (const [position, line] of ingredients.entries()) {
+    insertIngredient.run(id, position, line, line.trim());
+  }
+
+  const insertStep = db.prepare(
+    'INSERT INTO step (recipe_id, position, text) VALUES (?, ?, ?)',
+  );
+  for (const [position, text] of steps.entries()) {
+    insertStep.run(id, position, text);
+  }
 }

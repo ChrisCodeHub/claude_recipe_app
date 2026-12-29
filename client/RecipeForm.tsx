@@ -1,8 +1,8 @@
 import { Alert, Button, Stack, TextField, Typography } from '@mui/material';
 import { useState, type ChangeEvent, type SubmitEvent } from 'react';
 import { z } from 'zod';
-import { newRecipeSchema } from '../shared/recipe.ts';
-import { addRecipe } from './api.ts';
+import { newRecipeSchema, type Recipe } from '../shared/recipe.ts';
+import { addRecipe, isNotFound, updateRecipe } from './api.ts';
 
 // In the order they appear, so the first invalid one can be focused
 const FIELDS = [
@@ -17,7 +17,9 @@ const FIELDS = [
 type Field = (typeof FIELDS)[number];
 type Errors = Partial<Record<Field, string[]>>;
 
-const EMPTY: Record<Field, string> = {
+type Values = Record<Field, string>;
+
+const EMPTY: Values = {
   title: '',
   servings: '',
   prepMinutes: '',
@@ -26,17 +28,22 @@ const EMPTY: Record<Field, string> = {
   steps: '',
 };
 
-type Props = { onSaved: () => void; onCancel: () => void };
+type Props = {
+  /** The recipe to edit. Leave it out to add a new one. */
+  recipe?: Recipe;
+  onSaved: () => void;
+  onCancel: () => void;
+};
 
-export function RecipeForm({ onSaved, onCancel }: Props) {
-  const [values, setValues] = useState(EMPTY);
+export function RecipeForm({ recipe, onSaved, onCancel }: Props) {
+  const [values, setValues] = useState(recipe ? toValues(recipe) : EMPTY);
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
-  const [saveFailed, setSaveFailed] = useState(false);
+  const [saveError, setSaveError] = useState<unknown>(null);
 
   function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    setSaveFailed(false);
+    setSaveError(null);
 
     const result = newRecipeSchema.safeParse({
       title: values.title,
@@ -58,9 +65,12 @@ export function RecipeForm({ onSaved, onCancel }: Props) {
 
     setErrors({});
     setSaving(true);
-    addRecipe(result.data).then(onSaved, () => {
+    const saved = recipe
+      ? updateRecipe(recipe.id, result.data)
+      : addRecipe(result.data);
+    saved.then(onSaved, (error: unknown) => {
       setSaving(false);
-      setSaveFailed(true);
+      setSaveError(error);
     });
   }
 
@@ -83,7 +93,7 @@ export function RecipeForm({ onSaved, onCancel }: Props) {
   return (
     <Stack component="form" noValidate onSubmit={handleSubmit} spacing={3}>
       <Typography variant="h5" component="h2">
-        Add a recipe
+        {recipe ? 'Edit recipe' : 'Add a recipe'}
       </Typography>
       <TextField label="Title" required autoFocus {...field('title')} />
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
@@ -117,10 +127,11 @@ export function RecipeForm({ onSaved, onCancel }: Props) {
         minRows={4}
         {...field('steps', 'One per line')}
       />
-      {saveFailed && (
+      {Boolean(saveError) && (
         <Alert severity="error">
-          The recipe couldn’t be saved, but your text is still here. Check that
-          the server is running, then try again.
+          {isNotFound(saveError)
+            ? 'This recipe no longer exists, so it can’t be saved. Someone may have deleted it. Your text is still here, so you can copy it into a new recipe.'
+            : 'The recipe couldn’t be saved, but your text is still here. Check that the server is running, then try again.'}
         </Alert>
       )}
       <Stack direction="row" spacing={2}>
@@ -133,6 +144,17 @@ export function RecipeForm({ onSaved, onCancel }: Props) {
       </Stack>
     </Stack>
   );
+}
+
+function toValues(recipe: Recipe): Values {
+  return {
+    title: recipe.title,
+    servings: String(recipe.servings ?? ''),
+    prepMinutes: String(recipe.prepMinutes ?? ''),
+    cookMinutes: String(recipe.cookMinutes ?? ''),
+    ingredients: recipe.ingredients.join('\n'),
+    steps: recipe.steps.join('\n'),
+  };
 }
 
 /** Text that isn't a number becomes NaN, which the schema rejects. */

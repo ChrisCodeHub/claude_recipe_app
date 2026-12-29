@@ -1,10 +1,26 @@
 import { z } from 'zod';
 import { healthSchema } from '../shared/health.ts';
 import {
+  recipeSchema,
   recipeSummarySchema,
   type NewRecipe,
+  type Recipe,
   type RecipeSummary,
 } from '../shared/recipe.ts';
+
+/** An error response from the API, as opposed to no response at all. */
+class ApiError extends Error {
+  readonly status: number;
+
+  constructor(path: string, status: number) {
+    super(`${path} failed with status ${status}`);
+    this.status = status;
+  }
+}
+
+export function isNotFound(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 404;
+}
 
 export async function checkHealth(signal: AbortSignal): Promise<void> {
   healthSchema.parse(await request('/api/health', { signal }));
@@ -18,16 +34,39 @@ export async function listRecipes(
     .parse(await request('/api/recipes', { signal }));
 }
 
+export async function getRecipe(
+  id: number,
+  signal: AbortSignal,
+): Promise<Recipe> {
+  return recipeSchema.parse(await request(`/api/recipes/${id}`, { signal }));
+}
+
 export async function addRecipe(recipe: NewRecipe): Promise<void> {
-  await request('/api/recipes', {
-    method: 'POST',
+  await send('POST', '/api/recipes', recipe);
+}
+
+export async function updateRecipe(
+  id: number,
+  recipe: NewRecipe,
+): Promise<void> {
+  await send('PUT', `/api/recipes/${id}`, recipe);
+}
+
+export async function deleteRecipe(id: number): Promise<void> {
+  await request(`/api/recipes/${id}`, { method: 'DELETE' });
+}
+
+function send(method: string, path: string, body: unknown): Promise<unknown> {
+  return request(path, {
+    method,
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(recipe),
+    body: JSON.stringify(body),
   });
 }
 
 async function request(path: string, init: RequestInit): Promise<unknown> {
   const res = await fetch(path, init);
-  if (!res.ok) throw new Error(`${path} failed with status ${res.status}`);
-  return res.json();
+  if (!res.ok) throw new ApiError(path, res.status);
+  // 204 means success with nothing to send back
+  return res.status === 204 ? null : res.json();
 }

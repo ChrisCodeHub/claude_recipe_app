@@ -3,33 +3,20 @@ import {
   Button,
   List,
   ListItem,
+  ListItemButton,
   ListItemText,
   Typography,
 } from '@mui/material';
-import { useEffect, useState } from 'react';
-import type { RecipeSummary } from '../shared/recipe.ts';
 import { listRecipes } from './api.ts';
+import { describeRecipe } from './describeRecipe.ts';
+import { useLoad } from './useLoad.ts';
 
-export function RecipeList() {
-  const [recipes, setRecipes] = useState<RecipeSummary[] | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
+type Props = { onOpen: (id: number) => void };
 
-  useEffect(() => {
-    const controller = new AbortController();
-    listRecipes(controller.signal).then(setRecipes, () => {
-      // Aborted means the component has gone, not that loading failed
-      if (!controller.signal.aborted) setFailed(true);
-    });
-    return () => controller.abort();
-  }, [attempt]);
+export function RecipeList({ onOpen }: Props) {
+  const { data: recipes, error, retry } = useLoad(listRecipes);
 
-  function retry() {
-    setFailed(false);
-    setAttempt(attempt + 1);
-  }
-
-  if (failed) {
+  if (error) {
     return (
       <Alert
         severity="error"
@@ -51,27 +38,16 @@ export function RecipeList() {
   return (
     <List aria-label="Recipes">
       {recipes.map((recipe) => (
-        <ListItem key={recipe.id} divider disableGutters>
-          <ListItemText
-            primary={recipe.title}
-            secondary={describe(recipe)}
-            sx={{ overflowWrap: 'anywhere' }}
-          />
+        <ListItem key={recipe.id} divider disablePadding>
+          <ListItemButton onClick={() => onOpen(recipe.id)}>
+            <ListItemText
+              primary={recipe.title}
+              secondary={describeRecipe(recipe)}
+              sx={{ overflowWrap: 'anywhere' }}
+            />
+          </ListItemButton>
         </ListItem>
       ))}
     </List>
   );
-}
-
-/** Summarises the optional details, such as "Serves 4 · Prep 10 min". */
-function describe({
-  servings,
-  prepMinutes,
-  cookMinutes,
-}: RecipeSummary): string {
-  const details: string[] = [];
-  if (servings !== null) details.push(`Serves ${servings}`);
-  if (prepMinutes !== null) details.push(`Prep ${prepMinutes} min`);
-  if (cookMinutes !== null) details.push(`Cook ${cookMinutes} min`);
-  return details.join(' · ');
 }

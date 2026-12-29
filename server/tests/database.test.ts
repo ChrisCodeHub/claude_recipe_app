@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
@@ -37,7 +37,8 @@ function version(db: DatabaseSync): unknown {
 function tables(db: DatabaseSync): unknown[] {
   return db
     .prepare(
-      "SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name",
+      // Leaves out SQLite's own tables, such as sqlite_sequence
+      "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
     )
     .all()
     .map(({ name }) => name);
@@ -53,12 +54,19 @@ function insertRecipe(db: DatabaseSync): void {
   `);
 }
 
+/** Adds a recipe, letting SQLite choose its id. */
+function insertWithNextId(db: DatabaseSync): void {
+  db.exec(
+    "INSERT INTO recipe (title, created_at, updated_at) VALUES ('Bread', '', '')",
+  );
+}
+
 describe('the recipe schema', () => {
   it('is created in a new database', () => {
     const db = open(':memory:');
 
     expect(tables(db)).toEqual(['ingredient', 'recipe', 'step']);
-    expect(version(db)).toBe(1);
+    expect(version(db)).toBe(2);
   });
 
   it('keeps its data when reopened, creating missing folders', () => {
@@ -71,7 +79,7 @@ describe('the recipe schema', () => {
     expect(second.prepare('SELECT title FROM recipe').all()).toEqual([
       { title: 'Soup' },
     ]);
-    expect(version(second)).toBe(1);
+    expect(version(second)).toBe(2);
   });
 
   it('rejects ingredients and steps without a recipe', () => {
@@ -94,6 +102,77 @@ describe('the recipe schema', () => {
 
     expect(db.prepare('SELECT * FROM ingredient').all()).toEqual([]);
     expect(db.prepare('SELECT * FROM step').all()).toEqual([]);
+  });
+
+  it('never reuses the id of a deleted recipe', () => {
+    const db = open(':memory:');
+    insertRecipe(db);
+    db.exec('DELETE FROM recipe');
+    insertWithNextId(db);
+
+    expect(db.prepare('SELECT id FROM recipe').all()).toEqual([{ id: 2 }]);
+  });
+});
+
+describe('upgrading a version 1 database', () => {
+  /** Creates a version 1 database, fills it in, and returns its path. */
+  function versionOne(fill: (db: DatabaseSync) => void): string {
+    const migrations = tempDir();
+    const first = '001-recipes.sql';
+    copyFileSync(
+      join(import.meta.dirname, '..', 'migrations', first),
+      join(migrations, first),
+    );
+
+    const path = join(tempDir(), 'recipes.db');
+    const db = open(path, migrations);
+    expect(version(db)).toBe(1);
+    fill(db);
+    db.close();
+    return path;
+  }
+
+  function contents(db: DatabaseSync): unknown[] {
+    return ['recipe', 'ingredient', 'step'].map((table) =>
+      db.prepare(`SELECT * FROM ${table} ORDER BY id`).all(),
+    );
+  }
+
+  it('keeps every value of every recipe, ingredient and step', () => {
+    let before: unknown[] = [];
+    const path = versionOne((db) => {
+      // Every column has its own value, so that swapped columns would show.
+      // The gaps in the ids check that they are copied, not numbered again.
+      db.exec(`
+        INSERT INTO recipe VALUES
+          (3, 'Soup', 4, 10, 20, '2026-01-01T00:00:00.000Z', '2026-01-02T00:00:00.000Z'),
+          (7, 'Bread', NULL, NULL, NULL, '2026-01-03T00:00:00.000Z', '2026-01-04T00:00:00.000Z');
+        INSERT INTO ingredient VALUES
+          (5, 3, 0, ' 200 g  leeks ', 200.5, 'g', 'leeks'),
+          (9, 7, 1, 'salt to taste', NULL, NULL, 'salt to taste');
+        INSERT INTO step VALUES (4, 3, 0, 'Boil'), (8, 7, 1, 'Bake');
+      `);
+      before = contents(db);
+    });
+
+    const db = open(path);
+    expect(version(db)).toBe(2);
+    expect(contents(db)).toEqual(before);
+  });
+
+  it('still deletes ingredients and steps with their recipe', () => {
+    const db = open(versionOne(insertRecipe));
+    db.exec('DELETE FROM recipe');
+
+    expect(contents(db)).toEqual([[], [], []]);
+  });
+
+  it('never reuses the id of a recipe added before the upgrade', () => {
+    const db = open(versionOne(insertRecipe));
+    db.exec('DELETE FROM recipe');
+    insertWithNextId(db);
+
+    expect(db.prepare('SELECT id FROM recipe').all()).toEqual([{ id: 2 }]);
   });
 });
 

@@ -30,3 +30,19 @@ export const recipeSummarySchema = z.object({
   cookMinutes: z.int().nullable(),
 });
 export type RecipeSummary = z.output<typeof recipeSummarySchema>;
+
+/** A whole recipe, with its ingredient lines exactly as typed. */
+export const recipeSchema = recipeSummarySchema.extend({
+  ingredients: z.array(z.string()),
+  steps: z.array(z.string()),
+});
+export type Recipe = z.output<typeof recipeSchema>;
+
+/** The id in a recipe's URL, which arrives as text. */
+export const recipeParamsSchema = z.object({
+  id: z
+    .string()
+    .regex(/^[1-9]\d*$/, 'Must be a whole number, 1 or more')
+    .transform(Number)
+    .pipe(z.int()),
+});
