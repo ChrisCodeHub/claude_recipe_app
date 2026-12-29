@@ -61,6 +61,7 @@ export const recipeSummarySchema = z.object({
   servings: z.int().nullable(),
   prepMinutes: z.int().nullable(),
   cookMinutes: z.int().nullable(),
+  photoFilename: z.string().nullable(),
   // Sorted
   tags: z.array(z.string()),
 });

@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { createApp } from '../app.ts';
 import { openDatabase } from '../database.ts';
 import { start } from './start.ts';
+import { tempDir } from './tempDir.ts';
 
 type Recipe = { title: string; ingredients?: string[]; tags?: string[] };
 
 /** Starts the API with these recipes, added in order. */
 async function startApi(recipes: Recipe[]) {
-  const url = `${await start(createApp(openDatabase(':memory:')))}/api/recipes`;
+  const url = `${await start(createApp(openDatabase(':memory:'), tempDir()))}/api/recipes`;
 
   for (const { title, ingredients = ['salt'], tags = [] } of recipes) {
     const res = await fetch(url, {

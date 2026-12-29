@@ -22,7 +22,12 @@ export default defineConfig({
   // server could be using real recipes.
   webServer: {
     command: 'vite build client && node server/index.ts',
-    env: { PORT, DATABASE_PATH: ':memory:' },
+    env: {
+      PORT,
+      DATABASE_PATH: ':memory:',
+      // Playwright empties test-results before each run
+      PHOTOS_DIR: 'test-results/photos',
+    },
     url: `${URL}/api/health`,
     reuseExistingServer: false,
   },

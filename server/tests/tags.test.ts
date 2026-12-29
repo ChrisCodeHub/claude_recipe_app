@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { createApp } from '../app.ts';
 import { openDatabase } from '../database.ts';
 import { start } from './start.ts';
+import { tempDir } from './tempDir.ts';
 
 async function startApi() {
-  const url = await start(createApp(openDatabase(':memory:')));
+  const url = await start(createApp(openDatabase(':memory:'), tempDir()));
 
   async function send(method: string, path: string, tags?: string[]) {
     const res = await fetch(`${url}/api/recipes${path}`, {

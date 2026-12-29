@@ -1,18 +1,12 @@
-import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { copyFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { openDatabase } from '../database.ts';
+import { tempDir } from './tempDir.ts';
 
 const CREATE_A = 'CREATE TABLE a (id INTEGER) STRICT;';
 const CREATE_B = 'CREATE TABLE b (id INTEGER) STRICT;';
-
-function tempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), 'recipe-app-'));
-  onTestFinished(() => rmSync(dir, { recursive: true }));
-  return dir;
-}
 
 function migrationsDir(files: Record<string, string>): string {
   const dir = tempDir();
@@ -72,7 +66,7 @@ describe('the recipe schema', () => {
       'step',
       'tag',
     ]);
-    expect(version(db)).toBe(3);
+    expect(version(db)).toBe(4);
   });
 
   it('keeps its data when reopened, creating missing folders', () => {
@@ -85,7 +79,7 @@ describe('the recipe schema', () => {
     expect(second.prepare('SELECT title FROM recipe').all()).toEqual([
       { title: 'Soup' },
     ]);
-    expect(version(second)).toBe(3);
+    expect(version(second)).toBe(4);
   });
 
   it('rejects ingredients and steps without a recipe', () => {
@@ -138,14 +132,14 @@ describe('upgrading a version 1 database', () => {
     return path;
   }
 
-  function contents(db: DatabaseSync): unknown[] {
+  function contents(db: DatabaseSync) {
     return ['recipe', 'ingredient', 'step'].map((table) =>
       db.prepare(`SELECT * FROM ${table} ORDER BY id`).all(),
     );
   }
 
   it('keeps every value of every recipe, ingredient and step', () => {
-    let before: unknown[] = [];
+    let before: ReturnType<typeof contents> = [];
     const path = versionOne((db) => {
       // Every column has its own value, so that swapped columns would show.
       // The gaps in the ids check that they are copied, not numbered again.
@@ -162,8 +156,13 @@ describe('upgrading a version 1 database', () => {
     });
 
     const db = open(path);
-    expect(version(db)).toBe(3);
-    expect(contents(db)).toEqual(before);
+    expect(version(db)).toBe(4);
+    const [recipes = [], ...lines] = before;
+    expect(contents(db)).toEqual([
+      // Added by a later migration
+      recipes.map((recipe) => ({ ...recipe, photo_filename: null })),
+      ...lines,
+    ]);
   });
 
   it('still deletes ingredients and steps with their recipe', () => {

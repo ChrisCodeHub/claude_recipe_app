@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../app.ts';
 import { openDatabase } from '../database.ts';
 import { start } from './start.ts';
+import { tempDir } from './tempDir.ts';
 
 const carrots = {
   originalText: '2 carrots',
@@ -76,7 +77,7 @@ const INVALID_IDS = ['0', '-1', '1.5', '1e3', 'soup', '9007199254740993'];
 
 async function startApi(): Promise<{ db: DatabaseSync; url: string }> {
   const db = openDatabase(':memory:');
-  const url = await start(createApp(db));
+  const url = await start(createApp(db, tempDir()));
   return { db, url: `${url}/api/recipes` };
 }
 
@@ -146,6 +147,7 @@ describe('POST /api/recipes', () => {
       servings: 4,
       prepMinutes: 10,
       cookMinutes: 0,
+      photoFilename: null,
       tags: soup.tags,
     });
     expect(await getJson(url)).toEqual([recipe]);
@@ -163,6 +165,7 @@ describe('POST /api/recipes', () => {
         servings: null,
         prepMinutes: null,
         cookMinutes: null,
+        photoFilename: null,
         tags,
       },
     ]);
@@ -285,7 +288,12 @@ describe('GET /api/recipes/:id', () => {
     await post(url, { ...soup, ingredients });
     await post(url, { ...soup, title: 'Bread' });
 
-    expect(await getJson(`${url}/1`)).toEqual({ id: 1, ...soup, ingredients });
+    expect(await getJson(`${url}/1`)).toEqual({
+      id: 1,
+      photoFilename: null,
+      ...soup,
+      ingredients,
+    });
   });
 
   it('returns ingredients saved before lines were parsed', async () => {
@@ -344,11 +352,17 @@ describe('PUT /api/recipes/:id', () => {
       servings: null,
       prepMinutes: 5,
       cookMinutes: 90,
+      photoFilename: null,
       tags: stew.tags,
     });
-    expect(await getJson(`${url}/1`)).toEqual({ id: 1, ...stew });
+    expect(await getJson(`${url}/1`)).toEqual({
+      id: 1,
+      photoFilename: null,
+      ...stew,
+    });
     expect(await getJson(`${url}/2`)).toEqual({
       id: 2,
+      photoFilename: null,
       ...soup,
       title: 'Bread',
     });
@@ -393,7 +407,11 @@ describe('PUT /api/recipes/:id', () => {
       expect(await res.json()).toMatchObject({
         issues: [{ in: 'body', path }],
       });
-      expect(await getJson(`${url}/1`)).toEqual({ id: 1, ...soup });
+      expect(await getJson(`${url}/1`)).toEqual({
+        id: 1,
+        photoFilename: null,
+        ...soup,
+      });
     },
   );
 
@@ -413,7 +431,11 @@ describe('PUT /api/recipes/:id', () => {
     `);
 
     expect((await put(`${url}/1`, stew)).status).toBe(500);
-    expect(await getJson(`${url}/1`)).toEqual({ id: 1, ...soup });
+    expect(await getJson(`${url}/1`)).toEqual({
+      id: 1,
+      photoFilename: null,
+      ...soup,
+    });
   });
 });
 

@@ -240,6 +240,7 @@ test('fits a phone screen without scrolling sideways', async ({ page }) => {
           servings: 4,
           prepMinutes: 100,
           cookMinutes: 100,
+          photoFilename: null,
           tags: ['Extraordinary'.repeat(10)],
         },
       ],
@@ -315,6 +316,7 @@ test('fits a long recipe on a phone screen', async ({ page }) => {
     servings: 4,
     prepMinutes: 100,
     cookMinutes: 100,
+    photoFilename: null,
     tags: [long],
   };
   await page.route(RECIPES_URL, (route) => route.fulfill({ json: [summary] }));

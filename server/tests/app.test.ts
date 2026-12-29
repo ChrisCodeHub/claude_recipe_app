@@ -1,12 +1,12 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import express from 'express';
-import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { healthSchema } from '../../shared/health.ts';
 import { createApp, errorHandler } from '../app.ts';
 import { openDatabase } from '../database.ts';
 import { start } from './start.ts';
+import { tempDir } from './tempDir.ts';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -14,7 +14,7 @@ afterEach(() => {
 
 describe('GET /api/health', () => {
   it('returns a response matching the shared schema', async () => {
-    const url = await start(createApp(openDatabase(':memory:')));
+    const url = await start(createApp(openDatabase(':memory:'), tempDir()));
     const res = await fetch(`${url}/api/health`);
 
     expect(res.status).toBe(200);
@@ -24,7 +24,7 @@ describe('GET /api/health', () => {
 
 describe('security headers', () => {
   it('sets Helmet headers without forcing HTTPS', async () => {
-    const url = await start(createApp(openDatabase(':memory:')));
+    const url = await start(createApp(openDatabase(':memory:'), tempDir()));
     const { headers } = await fetch(`${url}/api/health`);
 
     expect(headers.get('x-content-type-options')).toBe('nosniff');
@@ -41,14 +41,15 @@ describe('security headers', () => {
 
 describe('the built page', () => {
   function buildDir(): string {
-    const dir = mkdtempSync(join(tmpdir(), 'recipe-app-'));
-    onTestFinished(() => rmSync(dir, { recursive: true }));
+    const dir = tempDir();
     writeFileSync(join(dir, 'index.html'), '<title>Recipes</title>');
     return dir;
   }
 
   it('is served under the content policy', async () => {
-    const url = await start(createApp(openDatabase(':memory:'), buildDir()));
+    const url = await start(
+      createApp(openDatabase(':memory:'), tempDir(), buildDir()),
+    );
     const res = await fetch(url);
 
     expect(res.status).toBe(200);
@@ -58,7 +59,9 @@ describe('the built page', () => {
   });
 
   it('leaves unknown API paths as a JSON 404', async () => {
-    const url = await start(createApp(openDatabase(':memory:'), buildDir()));
+    const url = await start(
+      createApp(openDatabase(':memory:'), tempDir(), buildDir()),
+    );
     const res = await fetch(`${url}/api/missing`);
 
     expect(res.status).toBe(404);
@@ -67,7 +70,9 @@ describe('the built page', () => {
 
   it('can be missing without stopping the API', async () => {
     const missing = join(buildDir(), 'missing');
-    const url = await start(createApp(openDatabase(':memory:'), missing));
+    const url = await start(
+      createApp(openDatabase(':memory:'), tempDir(), missing),
+    );
 
     expect((await fetch(`${url}/api/health`)).status).toBe(200);
     expect((await fetch(url)).status).toBe(404);
@@ -76,7 +81,7 @@ describe('the built page', () => {
 
 describe('errors', () => {
   it('returns a JSON 404 for an unknown API path', async () => {
-    const url = await start(createApp(openDatabase(':memory:')));
+    const url = await start(createApp(openDatabase(':memory:'), tempDir()));
     const res = await fetch(`${url}/api/nope`);
 
     expect(res.status).toBe(404);
@@ -84,7 +89,7 @@ describe('errors', () => {
   });
 
   it('returns a JSON 400 for malformed JSON', async () => {
-    const url = await start(createApp(openDatabase(':memory:')));
+    const url = await start(createApp(openDatabase(':memory:'), tempDir()));
     const res = await fetch(`${url}/api/health`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },

@@ -12,9 +12,10 @@ import {
   type RecipeSummary,
 } from '../shared/recipe.ts';
 import { transaction } from './database.ts';
+import { deletePhoto } from './photoFiles.ts';
 import { validated } from './validate.ts';
 
-export function recipeRoutes(db: DatabaseSync): Router {
+export function recipeRoutes(db: DatabaseSync, photosDir: string): Router {
   const router = Router();
 
   router.get(
@@ -36,7 +37,7 @@ export function recipeRoutes(db: DatabaseSync): Router {
     validated({ params: recipeParamsSchema }, ({ params }, _req, res) => {
       const recipe = getRecipe(db, params.id);
       if (recipe) res.json(recipe);
-      else notFound(res);
+      else recipeNotFound(res);
     }),
   );
 
@@ -47,7 +48,7 @@ export function recipeRoutes(db: DatabaseSync): Router {
       ({ params, body }, _req, res) => {
         const recipe = updateRecipe(db, params.id, body);
         if (recipe) res.json(recipe);
-        else notFound(res);
+        else recipeNotFound(res);
       },
     ),
   );
@@ -55,15 +56,15 @@ export function recipeRoutes(db: DatabaseSync): Router {
   router.delete(
     '/:id',
     validated({ params: recipeParamsSchema }, ({ params }, _req, res) => {
-      if (deleteRecipe(db, params.id)) res.status(204).end();
-      else notFound(res);
+      if (deleteRecipe(db, photosDir, params.id)) res.status(204).end();
+      else recipeNotFound(res);
     }),
   );
 
   return router;
 }
 
-function notFound(res: Response): void {
+export function recipeNotFound(res: Response): void {
   res.status(404).json({ error: 'Recipe not found' });
 }
 
@@ -81,6 +82,7 @@ function listRecipes(
       // instr is used because LIKE would treat % and _ as wildcards
       `SELECT recipe.id, title, servings,
          prep_minutes AS prepMinutes, cook_minutes AS cookMinutes,
+         photo_filename AS photoFilename,
          (
            SELECT json_group_array(tag.name ORDER BY tag.name)
            FROM recipe_tag JOIN tag ON tag.id = recipe_tag.tag_id
@@ -124,7 +126,8 @@ function getRecipe(db: DatabaseSync, id: number): Recipe | null {
   const recipe = db
     .prepare(
       `SELECT id, title, servings,
-         prep_minutes AS prepMinutes, cook_minutes AS cookMinutes
+         prep_minutes AS prepMinutes, cook_minutes AS cookMinutes,
+         photo_filename AS photoFilename
        FROM recipe
        WHERE id = ?`,
     )
@@ -173,11 +176,19 @@ function addRecipe(db: DatabaseSync, recipe: NewRecipe): RecipeSummary {
     insertTags(db, id, recipe.tags);
 
     const tags = recipe.tags.toSorted();
-    return { id, title, servings, prepMinutes, cookMinutes, tags };
+    return {
+      id,
+      title,
+      servings,
+      prepMinutes,
+      cookMinutes,
+      photoFilename: null,
+      tags,
+    };
   });
 }
 
-/** Replaces everything in a recipe. Returns null if it's missing. */
+/** Replaces everything in a recipe except its photo. Returns null if it's missing. */
 function updateRecipe(
   db: DatabaseSync,
   id: number,
@@ -186,14 +197,15 @@ function updateRecipe(
   const { title, servings, prepMinutes, cookMinutes } = recipe;
 
   return transaction(db, () => {
-    const { changes } = db
+    const row = db
       .prepare(
         `UPDATE recipe
          SET title = ?, servings = ?, prep_minutes = ?, cook_minutes = ?,
            updated_at = ?
-         WHERE id = ?`,
+         WHERE id = ?
+         RETURNING photo_filename AS photoFilename`,
       )
-      .run(
+      .get(
         title,
         servings,
         prepMinutes,
@@ -201,7 +213,7 @@ function updateRecipe(
         new Date().toISOString(),
         id,
       );
-    if (changes === 0) return null;
+    if (!row) return null;
 
     db.prepare('DELETE FROM ingredient WHERE recipe_id = ?').run(id);
     db.prepare('DELETE FROM step WHERE recipe_id = ?').run(id);
@@ -210,14 +222,26 @@ function updateRecipe(
     insertTags(db, id, recipe.tags);
 
     const tags = recipe.tags.toSorted();
-    return { id, title, servings, prepMinutes, cookMinutes, tags };
+    return recipeSummarySchema.parse({ id, ...recipe, ...row, tags });
   });
 }
 
 /** Deletes a recipe permanently. Returns false if it's missing. */
-function deleteRecipe(db: DatabaseSync, id: number): boolean {
+function deleteRecipe(
+  db: DatabaseSync,
+  photosDir: string,
+  id: number,
+): boolean {
   // The database deletes its ingredients, steps and links to tags too
-  return db.prepare('DELETE FROM recipe WHERE id = ?').run(id).changes !== 0;
+  const row = db
+    .prepare('DELETE FROM recipe WHERE id = ? RETURNING photo_filename')
+    .get(id);
+  if (!row) return false;
+
+  if (typeof row.photo_filename === 'string') {
+    deletePhoto(photosDir, row.photo_filename);
+  }
+  return true;
 }
 
 /** Saves the ingredients and steps of a recipe that has none yet. */

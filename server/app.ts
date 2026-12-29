@@ -2,14 +2,20 @@ import type { DatabaseSync } from 'node:sqlite';
 import express, { type ErrorRequestHandler, type Express } from 'express';
 import helmet from 'helmet';
 import type { Health } from '../shared/health.ts';
+import { photoRoutes } from './photos.ts';
 import { recipeRoutes } from './recipes.ts';
 import { listTags } from './tags.ts';
 
 /**
- * Creates the API, and serves the built page too if given its folder. The folder
- * can be missing, as it is in development, where Vite serves the page.
+ * Creates the API, which keeps photos in the given folder. Serves the built page
+ * too if given its folder, which can be missing, as it is in development, where
+ * Vite serves the page.
  */
-export function createApp(db: DatabaseSync, clientDir?: string): Express {
+export function createApp(
+  db: DatabaseSync,
+  photosDir: string,
+  clientDir?: string,
+): Express {
   const app = express();
 
   app.use(
@@ -29,7 +35,8 @@ export function createApp(db: DatabaseSync, clientDir?: string): Express {
     res.json(health);
   });
 
-  app.use('/api/recipes', recipeRoutes(db));
+  app.use('/api/recipes', recipeRoutes(db, photosDir));
+  app.use('/api', photoRoutes(db, photosDir));
 
   app.get('/api/tags', (_req, res) => {
     res.json(listTags(db));
