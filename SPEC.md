@@ -130,7 +130,7 @@ Each slice ends with working, tested software and a stop for review.
 3. **View, edit and delete.**
 4. **Ingredient parser:** the parser, then the review-and-correct screen. Recipes saved in earlier slices are parsed the next time they are edited.
 5. **Tags and search.**
-6. **Photos.** If previews are blocked by Helmet's content policy, allow `blob:` URLs for images.
+6. **Photos.** Serve the built front end from Express first, so the page is tested under Helmet's content policy. If previews are blocked by Helmet's content policy, allow `blob:` URLs for images.
 7. **Docker packaging:** container, Docker Compose file, volume, and backup instructions. Check that the app works from a second device, not only on `localhost`.
 
 ## Open questions
