@@ -31,11 +31,11 @@ export const ingredientSchema = z
   });
 export type Ingredient = z.output<typeof ingredientSchema>;
 
-export const tagSchema = z
-  .string()
-  .trim()
-  .min(1, 'Must not be blank')
-  .toLowerCase();
+const tagSchema = z.string().trim().min(1, 'Must not be blank').toLowerCase();
+
+export const tagsSchema = z
+  .array(tagSchema)
+  .transform((tags) => [...new Set(tags)]);
 
 /** What the API accepts when adding or replacing a recipe. */
 export const newRecipeSchema = z.object({
@@ -50,7 +50,7 @@ export const newRecipeSchema = z.object({
     .array(z.string().trim().min(1, 'Must not be blank'))
     .min(1, 'Enter at least one step'),
   // Required, so that a page from before tags existed can't silently remove them
-  tags: z.array(tagSchema).transform((tags) => [...new Set(tags)]),
+  tags: tagsSchema,
 });
 export type NewRecipe = z.output<typeof newRecipeSchema>;
 

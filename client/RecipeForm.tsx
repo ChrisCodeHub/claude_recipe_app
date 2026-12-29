@@ -10,6 +10,7 @@ import {
 import { addRecipe, updateRecipe } from './api.ts';
 import { IngredientReview } from './IngredientReview.tsx';
 import { fromSaved, reviewIngredients } from './reviewIngredients.ts';
+import { TagPicker, tidyTags } from './TagPicker.tsx';
 
 // In the order they appear, so the first invalid one can be focused
 const FIELDS = [
@@ -44,6 +45,8 @@ type Props = {
 
 export function RecipeForm({ recipe, onSaved, onCancel }: Props) {
   const [values, setValues] = useState(recipe ? toValues(recipe) : EMPTY);
+  const [tags, setTags] = useState(recipe?.tags ?? []);
+  const [tagInput, setTagInput] = useState('');
   const [errors, setErrors] = useState<Errors>({});
   // Kept while going back and forth, so that corrections aren't lost
   const [drafts, setDrafts] = useState(
@@ -57,6 +60,10 @@ export function RecipeForm({ recipe, onSaved, onCancel }: Props) {
   function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const lines = toLines(values.ingredients);
+    // Includes a tag that was typed without pressing Enter
+    const allTags = tidyTags([...tags, tagInput]);
+    setTags(allTags);
+    setTagInput('');
 
     const result = newRecipeSchema.safeParse({
       title: values.title,
@@ -65,8 +72,7 @@ export function RecipeForm({ recipe, onSaved, onCancel }: Props) {
       cookMinutes: toNumber(values.cookMinutes),
       ingredients: lines.map(parseIngredient),
       steps: toLines(values.steps),
-      // Not editable yet, so an edit keeps the tags the recipe already has
-      tags: recipe?.tags ?? [],
+      tags: allTags,
     });
     if (!result.success) {
       const { fieldErrors } = z.flattenError(result.error);
@@ -160,6 +166,12 @@ export function RecipeForm({ recipe, onSaved, onCancel }: Props) {
         multiline
         minRows={4}
         {...field('steps', 'One per line')}
+      />
+      <TagPicker
+        tags={tags}
+        input={tagInput}
+        onChange={setTags}
+        onInputChange={setTagInput}
       />
       <Stack direction="row" spacing={2}>
         <Button type="submit" variant="contained">

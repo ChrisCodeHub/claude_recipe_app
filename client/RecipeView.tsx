@@ -1,4 +1,4 @@
-import { Alert, Box, Button, Stack, Typography } from '@mui/material';
+import { Alert, Box, Button, Chip, Stack, Typography } from '@mui/material';
 import { useCallback, useState } from 'react';
 import type { Recipe } from '../shared/recipe.ts';
 import { getRecipe, isNotFound } from './api.ts';
@@ -90,6 +90,7 @@ function Details({ recipe }: { recipe: Recipe }) {
         {recipe.title}
       </Typography>
       <Typography color="textSecondary">{describeRecipe(recipe)}</Typography>
+      {recipe.tags.length > 0 && <Tags tags={recipe.tags} />}
       <Lines
         title="Ingredients"
         as="ul"
@@ -97,6 +98,28 @@ function Details({ recipe }: { recipe: Recipe }) {
       />
       <Lines title="Steps" as="ol" lines={recipe.steps} />
     </Box>
+  );
+}
+
+function Tags({ tags }: { tags: string[] }) {
+  return (
+    <Stack
+      component="ul"
+      aria-label="Tags"
+      direction="row"
+      sx={{ flexWrap: 'wrap', gap: 1, mt: 1, mb: 0, p: 0 }}
+    >
+      {tags.map((tag) => (
+        <Chip
+          key={tag}
+          component="li"
+          size="small"
+          label={tag}
+          // Wraps a long tag, which would otherwise be cut short
+          sx={{ height: 'auto', '& .MuiChip-label': { whiteSpace: 'normal' } }}
+        />
+      ))}
+    </Stack>
   );
 }
 

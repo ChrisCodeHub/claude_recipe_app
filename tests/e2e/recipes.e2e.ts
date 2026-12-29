@@ -49,6 +49,17 @@ async function reviewAndSave(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Save recipe' }).click();
 }
 
+function tagPicker(page: Page) {
+  return page.getByRole('combobox', { name: 'Tags' });
+}
+
+/** Expects these tags on the open recipe, in this order. */
+async function expectTags(page: Page, tags: string[]): Promise<void> {
+  await expect(
+    page.getByRole('list', { name: 'Tags' }).getByRole('listitem'),
+  ).toHaveText(tags);
+}
+
 /** Finds the review fields for an ingredient line. */
 function reviewFields(page: Page, line: string) {
   const group = page.getByRole('group', { name: line, exact: true });
@@ -247,6 +258,7 @@ test('opens a recipe from the list and goes back', async ({ page }) => {
   await expect(
     page.getByRole('list', { name: 'Steps' }).getByRole('listitem'),
   ).toHaveText(['Chop', 'Boil']);
+  await expectTags(page, ['vegan']);
 
   const back = page.getByRole('button', { name: 'Back to recipes' });
   await expect(back).toBeFocused();
@@ -302,7 +314,7 @@ test('fits a long recipe on a phone screen', async ({ page }) => {
         ...summary,
         ingredients: [unparsed(long)],
         steps: [long],
-        tags: [],
+        tags: [long],
       },
     }),
   );
@@ -319,6 +331,82 @@ test('fits a long recipe on a phone screen', async ({ page }) => {
     (element) => element.scrollWidth - element.clientWidth,
   );
   expect(overflow).toBe(0);
+});
+
+test('adds tags, including one typed without Enter', async ({ page }) => {
+  await openForm(page);
+  await fillRequired(page, 'Tagged omelette');
+  await tagPicker(page).fill(' Brunch ');
+  await tagPicker(page).press('Enter');
+  // A repeat, which is dropped
+  await tagPicker(page).fill('BRUNCH');
+  await tagPicker(page).press('Enter');
+  await tagPicker(page).fill('Eggy');
+  await openReview(page);
+
+  // Going back shows both as tags, with nothing left in the box
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(page.getByText('brunch', { exact: true })).toHaveCount(1);
+  await expect(page.getByText('eggy', { exact: true })).toBeVisible();
+  await expect(tagPicker(page)).toHaveValue('');
+
+  await reviewAndSave(page);
+  await page.getByRole('button', { name: 'Tagged omelette' }).click();
+  await expectTags(page, ['brunch', 'eggy']);
+});
+
+test('suggests existing tags and removes old ones', async ({ page }) => {
+  await addRecipe(page, 'Suggested salad');
+  const loaded = page.waitForResponse('**/api/tags');
+  await openEditForm(page, 'Suggested salad');
+  await (await loaded).finished();
+
+  // Not suggested while the recipe has it
+  await tagPicker(page).fill('VEGA');
+  const suggestion = page.getByRole('option', { name: 'vegan', exact: true });
+  await expect(suggestion).toBeHidden();
+
+  await tagPicker(page).fill('');
+  await tagPicker(page).press('Backspace');
+  // Removed, so it is suggested again
+  await expect(suggestion).toBeVisible();
+  await tagPicker(page).fill('lunch');
+  await tagPicker(page).press('Enter');
+  await tagPicker(page).fill('VEGA');
+  await suggestion.click();
+  await reviewAndSave(page);
+  await expectTags(page, ['lunch', 'vegan']);
+
+  await page.getByRole('button', { name: 'Edit recipe' }).click();
+  await tagPicker(page).press('Backspace');
+  await tagPicker(page).press('Backspace');
+  await reviewAndSave(page);
+  await expect(
+    page.getByRole('heading', { name: 'Suggested salad' }),
+  ).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Tags' })).toBeHidden();
+});
+
+test('accepts tags when suggestions fail to load', async ({ page }) => {
+  await page.route('**/api/tags', (route) => route.abort());
+  await openForm(page);
+  await fillRequired(page, 'Unsuggested stew');
+  await tagPicker(page).fill('hearty');
+  await reviewAndSave(page);
+
+  await page.getByRole('button', { name: 'Unsuggested stew' }).click();
+  await expectTags(page, ['hearty']);
+});
+
+test('fits a long tag in the form on a phone screen', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await openForm(page);
+  const long = 'unbreakable'.repeat(10);
+  await tagPicker(page).fill(long);
+  await tagPicker(page).press('Enter');
+
+  await expect(page.getByText(long)).toBeVisible();
+  await expectNoSidewaysScroll(page);
 });
 
 test('edits a recipe', async ({ page }) => {
@@ -362,7 +450,6 @@ test('edits a recipe', async ({ page }) => {
       { originalText: '2 leeks', quantity: 2, unit: null, name: 'leeks' },
     ],
     steps: ['Chop', 'Boil', 'Serve'],
-    // The form can't change tags yet, but must not lose them
     tags: ['vegan'],
   });
 

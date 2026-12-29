@@ -41,6 +41,11 @@ export async function getRecipe(
   return recipeSchema.parse(await request(`/api/recipes/${id}`, { signal }));
 }
 
+/** Lists the tags in use. */
+export async function listTags(signal: AbortSignal): Promise<string[]> {
+  return z.array(z.string()).parse(await request('/api/tags', { signal }));
+}
+
 export async function addRecipe(recipe: NewRecipe): Promise<void> {
   await send('POST', '/api/recipes', recipe);
 }

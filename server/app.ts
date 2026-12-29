@@ -3,6 +3,7 @@ import express, { type ErrorRequestHandler, type Express } from 'express';
 import helmet from 'helmet';
 import type { Health } from '../shared/health.ts';
 import { recipeRoutes } from './recipes.ts';
+import { listTags } from './tags.ts';
 
 export function createApp(db: DatabaseSync): Express {
   const app = express();
@@ -25,6 +26,10 @@ export function createApp(db: DatabaseSync): Express {
   });
 
   app.use('/api/recipes', recipeRoutes(db));
+
+  app.get('/api/tags', (_req, res) => {
+    res.json(listTags(db));
+  });
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'Not found' });
