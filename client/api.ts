@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { healthSchema } from '../shared/health.ts';
+import { savedPhotoSchema } from '../shared/photo.ts';
 import {
   recipeSchema,
   recipeSummarySchema,
@@ -65,6 +66,24 @@ export async function updateRecipe(
 
 export async function deleteRecipe(id: number): Promise<void> {
   await request(`/api/recipes/${id}`, { method: 'DELETE' });
+}
+
+export function photoUrl(filename: string): string {
+  return `/api/photos/${filename}`;
+}
+
+/** Adds or replaces a recipe's photo, and returns its new filename. */
+export async function uploadPhoto(id: number, photo: Blob): Promise<string> {
+  const saved = await request(`/api/recipes/${id}/photo`, {
+    method: 'PUT',
+    headers: { 'content-type': photo.type },
+    body: photo,
+  });
+  return savedPhotoSchema.parse(saved).photoFilename;
+}
+
+export async function removePhoto(id: number): Promise<void> {
+  await request(`/api/recipes/${id}/photo`, { method: 'DELETE' });
 }
 
 function send(method: string, path: string, body: unknown): Promise<unknown> {

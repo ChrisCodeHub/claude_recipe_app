@@ -4,6 +4,7 @@ import type { Recipe } from '../shared/recipe.ts';
 import { getRecipe, isNotFound } from './api.ts';
 import { DeleteDialog } from './DeleteDialog.tsx';
 import { describeRecipe } from './describeRecipe.ts';
+import { RecipePhoto } from './RecipePhoto.tsx';
 import { Tags } from './Tags.tsx';
 import { useLoad } from './useLoad.ts';
 
@@ -94,6 +95,7 @@ function Details({ recipe }: { recipe: Recipe }) {
       <Box sx={{ mt: 1 }}>
         <Tags tags={recipe.tags} />
       </Box>
+      <RecipePhoto recipe={recipe} />
       <Lines
         title="Ingredients"
         as="ul"
