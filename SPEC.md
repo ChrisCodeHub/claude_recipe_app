@@ -56,6 +56,9 @@ The project is also a sandbox for learning Claude Code, so it is built in small,
 - Each recipe can have one photo, which can be replaced or removed.
 - JPEG, PNG and WebP are accepted, up to 10 MB.
 - The server checks the file's actual content, not only its extension.
+- Photos are added, replaced and removed on the recipe's page. Removing asks for confirmation.
+- The browser shrinks each photo to 1600 pixels on its longest side and saves it as JPEG before uploading. This also removes hidden data such as GPS location. The server doesn't resize.
+- Each recipe in the list shows a small thumbnail of its photo. Recipes without one show a plain placeholder, so that titles line up.
 
 ### API status
 
@@ -147,11 +150,10 @@ Each slice ends with working, tested software and a stop for review.
 3. **View, edit and delete.**
 4. **Ingredient parser:** the parser, then the review-and-correct screen. Recipes saved in earlier slices are parsed the next time they are edited.
 5. **Tags and search.**
-6. **Photos.** Serve the built front end from Express first, so the page is tested under Helmet's content policy. If previews are blocked by Helmet's content policy, allow `blob:` URLs for images.
+6. **Photos.** Serve the built front end from Express first, so the page is tested under Helmet's content policy.
 7. **Docker packaging:** container, Docker Compose file, volume, and backup instructions. Check that the app works from a second device, not only on `localhost`.
 
 ## Open questions
 
 1. Decide by slice 7: which machine will host the container? If it is Windows with WSL2, other devices may need extra network setup to reach it.
-2. Decide by slice 6: should photos be resized on upload? This saves space but adds a dependency.
-3. Decide by slice 7: how should the database and photos be backed up?
+2. Decide by slice 7: how should the database and photos be backed up?

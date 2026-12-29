@@ -20,11 +20,7 @@ async function fillRequired(page: Page, title: string): Promise<void> {
 }
 
 /** Adds a recipe through the API, and returns its address there. */
-async function addRecipe(
-  page: Page,
-  title: string,
-  tags = ['vegan'],
-): Promise<string> {
+async function addRecipe(page: Page, title: string): Promise<string> {
   const res = await page.request.post('/api/recipes', {
     data: {
       title,
@@ -32,7 +28,7 @@ async function addRecipe(
       cookMinutes: 20,
       ingredients: ['  ½ tsp salt', '2 leeks'].map(unparsed),
       steps: ['Chop', 'Boil'],
-      tags,
+      tags: ['vegan'],
     },
   });
   expect(res.status()).toBe(201);

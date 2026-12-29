@@ -5,7 +5,11 @@ import type { Health } from '../shared/health.ts';
 import { recipeRoutes } from './recipes.ts';
 import { listTags } from './tags.ts';
 
-export function createApp(db: DatabaseSync): Express {
+/**
+ * Creates the API, and serves the built page too if given its folder. The folder
+ * can be missing, as it is in development, where Vite serves the page.
+ */
+export function createApp(db: DatabaseSync, clientDir?: string): Express {
   const app = express();
 
   app.use(
@@ -34,6 +38,8 @@ export function createApp(db: DatabaseSync): Express {
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'Not found' });
   });
+
+  if (clientDir) app.use(express.static(clientDir));
 
   app.use(errorHandler);
   return app;
