@@ -1,8 +1,10 @@
+import type { DatabaseSync } from 'node:sqlite';
 import express, { type ErrorRequestHandler, type Express } from 'express';
 import helmet from 'helmet';
 import type { Health } from '../shared/health.ts';
+import { recipeRoutes } from './recipes.ts';
 
-export function createApp(): Express {
+export function createApp(db: DatabaseSync): Express {
   const app = express();
 
   app.use(
@@ -21,6 +23,8 @@ export function createApp(): Express {
     const health: Health = { status: 'ok' };
     res.json(health);
   });
+
+  app.use('/api/recipes', recipeRoutes(db));
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'Not found' });

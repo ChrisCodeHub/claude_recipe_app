@@ -2,6 +2,7 @@ import express from 'express';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { healthSchema } from '../../shared/health.ts';
 import { createApp, errorHandler } from '../app.ts';
+import { openDatabase } from '../database.ts';
 import { start } from './start.ts';
 
 afterEach(() => {
@@ -10,7 +11,7 @@ afterEach(() => {
 
 describe('GET /api/health', () => {
   it('returns a response matching the shared schema', async () => {
-    const url = await start(createApp());
+    const url = await start(createApp(openDatabase(':memory:')));
     const res = await fetch(`${url}/api/health`);
 
     expect(res.status).toBe(200);
@@ -20,7 +21,7 @@ describe('GET /api/health', () => {
 
 describe('security headers', () => {
   it('sets Helmet headers without forcing HTTPS', async () => {
-    const url = await start(createApp());
+    const url = await start(createApp(openDatabase(':memory:')));
     const { headers } = await fetch(`${url}/api/health`);
 
     expect(headers.get('x-content-type-options')).toBe('nosniff');
@@ -37,7 +38,7 @@ describe('security headers', () => {
 
 describe('errors', () => {
   it('returns a JSON 404 for an unknown API path', async () => {
-    const url = await start(createApp());
+    const url = await start(createApp(openDatabase(':memory:')));
     const res = await fetch(`${url}/api/nope`);
 
     expect(res.status).toBe(404);
@@ -45,7 +46,7 @@ describe('errors', () => {
   });
 
   it('returns a JSON 400 for malformed JSON', async () => {
-    const url = await start(createApp());
+    const url = await start(createApp(openDatabase(':memory:')));
     const res = await fetch(`${url}/api/health`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },

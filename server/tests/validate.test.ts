@@ -5,7 +5,7 @@ import { errorHandler } from '../app.ts';
 import { validated } from '../validate.ts';
 import { start } from './start.ts';
 
-// No real endpoint takes input yet, so these tests use one of their own
+// No real endpoint validates all three parts, so these tests use their own
 function createTestApp(): Express {
   const app = express();
   app.use(express.json());
