@@ -1,5 +1,6 @@
 import {
   Alert,
+  Box,
   Button,
   List,
   ListItem,
@@ -11,6 +12,7 @@ import { useCallback } from 'react';
 import { listRecipes, type Filter } from './api.ts';
 import { describeRecipe } from './describeRecipe.ts';
 import { Tags } from './Tags.tsx';
+import { Thumbnail } from './Thumbnail.tsx';
 import { useLoad } from './useLoad.ts';
 
 type Props = { filter: Filter; onOpen: (id: number) => void };
@@ -57,13 +59,20 @@ export function RecipeList({ filter, onOpen }: Props) {
         <ListItem key={recipe.id} divider disablePadding>
           <ListItemButton
             onClick={() => onOpen(recipe.id)}
-            sx={{ flexDirection: 'column', alignItems: 'flex-start' }}
+            sx={{ alignItems: 'flex-start', gap: 2 }}
           >
-            <ListItemText
-              primary={recipe.title}
-              secondary={describeRecipe(recipe)}
+            {/* The key gives a replaced photo a fresh start if the old one failed */}
+            <Thumbnail
+              key={recipe.photoFilename}
+              filename={recipe.photoFilename}
             />
-            <Tags tags={recipe.tags} insideButton />
+            <Box sx={{ minWidth: 0 }}>
+              <ListItemText
+                primary={recipe.title}
+                secondary={describeRecipe(recipe)}
+              />
+              <Tags tags={recipe.tags} insideButton />
+            </Box>
           </ListItemButton>
         </ListItem>
       ))}

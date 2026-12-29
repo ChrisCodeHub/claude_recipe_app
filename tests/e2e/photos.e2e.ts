@@ -199,3 +199,54 @@ test('fits a photo on a phone screen', async ({ page }) => {
     .evaluate((html) => html.scrollWidth - html.clientWidth);
   expect(overflow).toBe(0);
 });
+
+/** Goes back to the list and finds a recipe's row there. */
+async function backToRow(page: Page, title: string) {
+  await page.getByRole('button', { name: 'Back to recipes' }).click();
+  const row = page.getByRole('button', { name: title });
+  await expect(row).toBeVisible();
+  // It has no name or role, because it is decorative
+  return { row, thumbnail: row.locator('img') };
+}
+
+test('shows the current photo in the list', async ({ page }) => {
+  const title = 'Listed lasagne';
+  await openNewRecipe(page, title);
+  const { row, thumbnail } = await backToRow(page, title);
+  await expect(thumbnail).toBeHidden();
+  const titleBefore = await row.getByText(title).boundingBox();
+
+  await row.click();
+  await choose(page, 'Add photo', await drawPhoto(page, 400, 100));
+  const first = await expectPhoto(page, 400, 100);
+  await backToRow(page, title);
+  await expect(thumbnail).toHaveAttribute('src', first);
+  // Cropped to a square, whatever the photo's shape
+  expect(await thumbnail.boundingBox()).toMatchObject({
+    width: 56,
+    height: 56,
+  });
+  // The title doesn't move sideways, so rows with and without photos line up
+  const titleAfter = await row.getByText(title).boundingBox();
+  expect(titleAfter?.x).toBe(titleBefore?.x);
+
+  await row.click();
+  await expectPhoto(page, 400, 100);
+  await choose(page, 'Replace photo', await drawPhoto(page, 40, 20));
+  const second = await expectPhoto(page, 40, 20);
+  await backToRow(page, title);
+  await expect(thumbnail).toHaveAttribute('src', second);
+});
+
+test('shows a plain square if a thumbnail fails to load', async ({ page }) => {
+  const title = 'Broken brownies';
+  await openNewRecipe(page, title);
+  await choose(page, 'Add photo', await drawPhoto(page, 40, 20));
+  await expectPhoto(page, 40, 20);
+
+  await page.route('**/api/photos/*', (route) => route.abort());
+  await page.reload();
+  const row = page.getByRole('button', { name: title });
+  await expect(row).toBeVisible();
+  await expect(row.locator('img')).toHaveCount(0);
+});
