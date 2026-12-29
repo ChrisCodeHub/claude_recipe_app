@@ -1,7 +1,9 @@
 import { AppBar, Button, Container, Toolbar, Typography } from '@mui/material';
 import { useState } from 'react';
 import type { Recipe } from '../shared/recipe.ts';
+import type { Filter } from './api.ts';
 import { ApiStatus } from './ApiStatus.tsx';
+import { RecipeFilter } from './RecipeFilter.tsx';
 import { RecipeForm } from './RecipeForm.tsx';
 import { RecipeList } from './RecipeList.tsx';
 import { RecipeView } from './RecipeView.tsx';
@@ -12,10 +14,20 @@ type Page =
   | { name: 'view'; id: number }
   | { name: 'edit'; recipe: Recipe };
 
+const NO_FILTER: Filter = { search: '', tags: [] };
+
 export function App() {
   const [page, setPage] = useState<Page>({ name: 'list' });
+  // Kept here so that it survives opening a recipe and going back
+  const [filter, setFilter] = useState(NO_FILTER);
   const showList = () => setPage({ name: 'list' });
   const showRecipe = (id: number) => setPage({ name: 'view', id });
+
+  function handleAdded() {
+    // Otherwise the new recipe could be hidden
+    setFilter(NO_FILTER);
+    showList();
+  }
 
   return (
     <>
@@ -29,7 +41,7 @@ export function App() {
       </AppBar>
       <Container component="main" maxWidth="md" sx={{ py: 3 }}>
         {page.name === 'add' && (
-          <RecipeForm onSaved={showList} onCancel={showList} />
+          <RecipeForm onSaved={handleAdded} onCancel={showList} />
         )}
         {page.name === 'view' && (
           <RecipeView
@@ -55,7 +67,8 @@ export function App() {
             >
               Add recipe
             </Button>
-            <RecipeList onOpen={showRecipe} />
+            <RecipeFilter filter={filter} onChange={setFilter} />
+            <RecipeList filter={filter} onOpen={showRecipe} />
           </>
         )}
       </Container>

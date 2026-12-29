@@ -26,12 +26,18 @@ export async function checkHealth(signal: AbortSignal): Promise<void> {
   healthSchema.parse(await request('/api/health', { signal }));
 }
 
+/** What to narrow the recipe list by. Empty values list every recipe. */
+export type Filter = { search: string; tags: string[] };
+
 export async function listRecipes(
+  { search, tags }: Filter,
   signal: AbortSignal,
 ): Promise<RecipeSummary[]> {
-  return z
-    .array(recipeSummarySchema)
-    .parse(await request('/api/recipes', { signal }));
+  const query = new URLSearchParams(tags.map((tag) => ['tag', tag]));
+  if (search.trim() !== '') query.set('search', search);
+  const path =
+    query.size > 0 ? `/api/recipes?${query.toString()}` : '/api/recipes';
+  return z.array(recipeSummarySchema).parse(await request(path, { signal }));
 }
 
 export async function getRecipe(

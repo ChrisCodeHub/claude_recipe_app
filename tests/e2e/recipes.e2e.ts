@@ -20,7 +20,11 @@ async function fillRequired(page: Page, title: string): Promise<void> {
 }
 
 /** Adds a recipe through the API, and returns its address there. */
-async function addRecipe(page: Page, title: string): Promise<string> {
+async function addRecipe(
+  page: Page,
+  title: string,
+  tags = ['vegan'],
+): Promise<string> {
   const res = await page.request.post('/api/recipes', {
     data: {
       title,
@@ -28,7 +32,7 @@ async function addRecipe(page: Page, title: string): Promise<string> {
       cookMinutes: 20,
       ingredients: ['  ½ tsp salt', '2 leeks'].map(unparsed),
       steps: ['Chop', 'Boil'],
-      tags: ['vegan'],
+      tags,
     },
   });
   expect(res.status()).toBe(201);
@@ -240,7 +244,7 @@ test('fits a phone screen without scrolling sideways', async ({ page }) => {
           servings: 4,
           prepMinutes: 100,
           cookMinutes: 100,
-          tags: [],
+          tags: ['Extraordinary'.repeat(10)],
         },
       ],
     }),
@@ -344,7 +348,7 @@ test('fits a long recipe on a phone screen', async ({ page }) => {
 
 test('adds tags, including one typed without Enter', async ({ page }) => {
   await openForm(page);
-  await fillRequired(page, 'Tagged omelette');
+  await fillRequired(page, 'Tagged frittata');
   await tagPicker(page).fill(' Brunch ');
   await tagPicker(page).press('Enter');
   // A repeat, which is dropped
@@ -360,7 +364,7 @@ test('adds tags, including one typed without Enter', async ({ page }) => {
   await expect(tagPicker(page)).toHaveValue('');
 
   await reviewAndSave(page);
-  await page.getByRole('button', { name: 'Tagged omelette' }).click();
+  await page.getByRole('button', { name: 'Tagged frittata' }).click();
   await expectTags(page, ['brunch', 'eggy']);
 });
 
