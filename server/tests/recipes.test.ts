@@ -31,6 +31,7 @@ const soup = {
   cookMinutes: 0,
   ingredients: [carrots, salt],
   steps: ['Chop', 'Boil'],
+  tags: ['quick', 'vegan'],
 };
 
 // What makes the soup invalid, and where the problem should be reported
@@ -61,6 +62,9 @@ const INVALID_CHANGES: [string, object, string][] = [
   ]),
   ['no steps', { steps: [] }, 'steps'],
   ['a blank step', { steps: ['Boil', ' '] }, 'steps.1'],
+  ['missing tags', { tags: undefined }, 'tags'],
+  ['a blank tag', { tags: ['quick', ' '] }, 'tags.1'],
+  ['a tag that is not text', { tags: [1] }, 'tags.0'],
   ['zero servings', { servings: 0 }, 'servings'],
   ['fractional servings', { servings: 1.5 }, 'servings'],
   ['negative preparation time', { prepMinutes: -1 }, 'prepMinutes'],
@@ -148,8 +152,8 @@ describe('POST /api/recipes', () => {
 
   it('leaves servings and times empty when they are missing', async () => {
     const { url } = await startApi();
-    const { title, ingredients, steps } = soup;
-    await post(url, { title, ingredients, steps });
+    const { title, ingredients, steps, tags } = soup;
+    await post(url, { title, ingredients, steps, tags });
 
     expect(await getJson(url)).toEqual([
       { id: 1, title, servings: null, prepMinutes: null, cookMinutes: null },
@@ -206,6 +210,31 @@ describe('POST /api/recipes', () => {
       { position: 0, text: 'Chop' },
       { position: 1, text: 'Boil' },
     ]);
+  });
+
+  it('stores tags trimmed, in lower case and without repeats', async () => {
+    const { url } = await startApi();
+    await post(url, { ...soup, tags: [' Vegan ', 'CRÈME', 'vegan', 'crème'] });
+
+    expect(await getJson(`${url}/1`)).toMatchObject({
+      tags: ['crème', 'vegan'],
+    });
+  });
+
+  it('accepts a recipe without tags', async () => {
+    const { url } = await startApi();
+
+    expect((await post(url, { ...soup, tags: [] })).status).toBe(201);
+    expect(await getJson(`${url}/1`)).toMatchObject({ tags: [] });
+  });
+
+  it('shares a tag between recipes', async () => {
+    const { db, url } = await startApi();
+    await post(url, soup);
+    await post(url, { ...soup, tags: ['Vegan'] });
+
+    expect(count(db, 'tag')).toBe(2);
+    expect(count(db, 'recipe_tag')).toBe(3);
   });
 
   it.each(INVALID_CHANGES)(
@@ -291,6 +320,7 @@ describe('PUT /api/recipes/:id', () => {
     cookMinutes: 90,
     ingredients: [corrected, carrots, salt],
     steps: ['Simmer'],
+    tags: ['slow', 'vegan'],
   };
 
   it('replaces the whole recipe and leaves others alone', async () => {
@@ -316,6 +346,7 @@ describe('PUT /api/recipes/:id', () => {
     // No lines of the old soup are left behind
     expect(count(db, 'ingredient')).toBe(5);
     expect(count(db, 'step')).toBe(3);
+    expect(count(db, 'recipe_tag')).toBe(4);
   });
 
   it('changes when the recipe was updated, but not created', async () => {
@@ -391,9 +422,11 @@ describe('DELETE /api/recipes/:id', () => {
     expect(await getJson(`${url}/2`)).toMatchObject({
       ingredients: soup.ingredients,
       steps: soup.steps,
+      tags: soup.tags,
     });
     expect(count(db, 'ingredient')).toBe(2);
     expect(count(db, 'step')).toBe(2);
+    expect(count(db, 'recipe_tag')).toBe(2);
   });
 
   it('returns a 404 for a missing recipe', async () => {

@@ -65,6 +65,8 @@ export function RecipeForm({ recipe, onSaved, onCancel }: Props) {
       cookMinutes: toNumber(values.cookMinutes),
       ingredients: lines.map(parseIngredient),
       steps: toLines(values.steps),
+      // Not editable yet, so an edit keeps the tags the recipe already has
+      tags: recipe?.tags ?? [],
     });
     if (!result.success) {
       const { fieldErrors } = z.flattenError(result.error);

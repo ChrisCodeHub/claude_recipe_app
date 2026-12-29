@@ -41,9 +41,15 @@ The project is also a sandbox for learning Claude Code, so it is built in small,
 
 ### Search and tags
 
-- One search box matches recipe titles, ingredient names and tags. It is case-insensitive and matches partial words.
+- One search box matches recipe titles, ingredient names and tags. It is case-insensitive, including accented letters, and matches partial words.
+- When several words are typed, every word must match, but each can match in a different place. `chicken lemon` finds "Roast chicken" with lemon in its ingredients.
 - Recipes can have any number of free-form tags, stored in lower case.  They may be entered by the user in any case, but will be stored in lower case
-- Recipes can be filtered by tag. Choosing several tags shows recipes that have all of them
+- Tags are entered with a picker that suggests existing tags and accepts new ones. Tags that no recipe uses are not suggested or shown.
+- Recipes can be filtered by tag. Choosing one or two tags shows recipes that have all of them. Choosing three or more shows recipes that have at least two of them.
+- Recipes with the most matching tags come first. Recipes with the same number are listed newest first.
+- If there is also text in the search box, recipes must match both the text and the tags. The text doesn't affect the order.
+- Each recipe in the list shows its tags.
+- The search and chosen tags are kept when opening a recipe and going back, and cleared after adding a recipe.
 
 ### Photos
 

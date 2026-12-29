@@ -65,8 +65,14 @@ describe('the recipe schema', () => {
   it('is created in a new database', () => {
     const db = open(':memory:');
 
-    expect(tables(db)).toEqual(['ingredient', 'recipe', 'step']);
-    expect(version(db)).toBe(2);
+    expect(tables(db)).toEqual([
+      'ingredient',
+      'recipe',
+      'recipe_tag',
+      'step',
+      'tag',
+    ]);
+    expect(version(db)).toBe(3);
   });
 
   it('keeps its data when reopened, creating missing folders', () => {
@@ -79,7 +85,7 @@ describe('the recipe schema', () => {
     expect(second.prepare('SELECT title FROM recipe').all()).toEqual([
       { title: 'Soup' },
     ]);
-    expect(version(second)).toBe(2);
+    expect(version(second)).toBe(3);
   });
 
   it('rejects ingredients and steps without a recipe', () => {
@@ -156,7 +162,7 @@ describe('upgrading a version 1 database', () => {
     });
 
     const db = open(path);
-    expect(version(db)).toBe(2);
+    expect(version(db)).toBe(3);
     expect(contents(db)).toEqual(before);
   });
 

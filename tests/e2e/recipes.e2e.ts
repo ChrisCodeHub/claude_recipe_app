@@ -28,6 +28,7 @@ async function addRecipe(page: Page, title: string): Promise<string> {
       cookMinutes: 20,
       ingredients: ['  ½ tsp salt', '2 leeks'].map(unparsed),
       steps: ['Chop', 'Boil'],
+      tags: ['vegan'],
     },
   });
   expect(res.status()).toBe(201);
@@ -128,6 +129,7 @@ test('adds a recipe and lists it', async ({ page }) => {
       unparsed('  salt to taste'),
     ],
     steps: ['Beat', 'Fry'],
+    tags: [],
   });
 
   const recipe = page.getByRole('listitem').filter({ hasText: 'Omelette' });
@@ -296,7 +298,12 @@ test('fits a long recipe on a phone screen', async ({ page }) => {
   await page.route(RECIPES_URL, (route) => route.fulfill({ json: [summary] }));
   await page.route('**/api/recipes/1', (route) =>
     route.fulfill({
-      json: { ...summary, ingredients: [unparsed(long)], steps: [long] },
+      json: {
+        ...summary,
+        ingredients: [unparsed(long)],
+        steps: [long],
+        tags: [],
+      },
     }),
   );
   await page.goto('/');
@@ -355,6 +362,8 @@ test('edits a recipe', async ({ page }) => {
       { originalText: '2 leeks', quantity: 2, unit: null, name: 'leeks' },
     ],
     steps: ['Chop', 'Boil', 'Serve'],
+    // The form can't change tags yet, but must not lose them
+    tags: ['vegan'],
   });
 
   await page.reload();

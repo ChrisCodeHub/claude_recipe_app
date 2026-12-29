@@ -75,7 +75,7 @@ function listRecipes(db: DatabaseSync): RecipeSummary[] {
     .map((row) => recipeSummarySchema.parse(row));
 }
 
-/** Finds a recipe with its ingredients and steps, or null if it's missing. */
+/** Finds a whole recipe, or null if it's missing. */
 function getRecipe(db: DatabaseSync, id: number): Recipe | null {
   const recipe = db
     .prepare(
@@ -99,8 +99,17 @@ function getRecipe(db: DatabaseSync, id: number): Recipe | null {
     .prepare('SELECT text FROM step WHERE recipe_id = ? ORDER BY position')
     .all(id)
     .map((row) => row.text);
+  const tags = db
+    .prepare(
+      `SELECT tag.name
+       FROM recipe_tag JOIN tag ON tag.id = recipe_tag.tag_id
+       WHERE recipe_tag.recipe_id = ?
+       ORDER BY tag.name`,
+    )
+    .all(id)
+    .map((row) => row.name);
 
-  return recipeSchema.parse({ ...recipe, ingredients, steps });
+  return recipeSchema.parse({ ...recipe, ingredients, steps, tags });
 }
 
 function addRecipe(db: DatabaseSync, recipe: NewRecipe): RecipeSummary {
@@ -117,6 +126,7 @@ function addRecipe(db: DatabaseSync, recipe: NewRecipe): RecipeSummary {
       .run(title, servings, prepMinutes, cookMinutes, now, now);
     const id = Number(lastInsertRowid);
     insertLines(db, id, recipe);
+    insertTags(db, id, recipe.tags);
 
     return { id, title, servings, prepMinutes, cookMinutes };
   });
@@ -150,7 +160,9 @@ function updateRecipe(
 
     db.prepare('DELETE FROM ingredient WHERE recipe_id = ?').run(id);
     db.prepare('DELETE FROM step WHERE recipe_id = ?').run(id);
+    db.prepare('DELETE FROM recipe_tag WHERE recipe_id = ?').run(id);
     insertLines(db, id, recipe);
+    insertTags(db, id, recipe.tags);
 
     return { id, title, servings, prepMinutes, cookMinutes };
   });
@@ -158,7 +170,7 @@ function updateRecipe(
 
 /** Deletes a recipe permanently. Returns false if it's missing. */
 function deleteRecipe(db: DatabaseSync, id: number): boolean {
-  // The database deletes its ingredients and steps too
+  // The database deletes its ingredients, steps and links to tags too
   return db.prepare('DELETE FROM recipe WHERE id = ?').run(id).changes !== 0;
 }
 
@@ -184,5 +196,20 @@ function insertLines(
   );
   for (const [position, text] of steps.entries()) {
     insertStep.run(id, position, text);
+  }
+}
+
+/** Tags a recipe that has no tags yet, creating any tags that are new. */
+function insertTags(db: DatabaseSync, id: number, tags: string[]): void {
+  const insertTag = db.prepare(
+    'INSERT INTO tag (name) VALUES (?) ON CONFLICT (name) DO NOTHING',
+  );
+  const linkTag = db.prepare(
+    `INSERT INTO recipe_tag (recipe_id, tag_id)
+     SELECT ?, id FROM tag WHERE name = ?`,
+  );
+  for (const tag of tags) {
+    insertTag.run(tag);
+    linkTag.run(id, tag);
   }
 }
