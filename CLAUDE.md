@@ -12,3 +12,4 @@ recipe app. The files supplied to Claude are part of the record, so keep them in
 - Don't build anything that isn't in SPEC.md. Suggest it instead.
 - Don't commit. I review and commit myself.
 - Put tests in a `tests/` subfolder beside the code they cover, such as `server/tests/`.
+- Before calling a slice done, run `npm run check`, `npm run test:e2e` and `npm run audit`. `check` doesn't include the browser tests or the audit.
