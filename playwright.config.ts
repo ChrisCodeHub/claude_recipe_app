@@ -27,7 +27,10 @@ export default defineConfig({
     },
     {
       command: 'vite client --port 5174',
-      env: { API_PORT },
+      // Vite allows one dev server per cache folder, so the tests use their own.
+      // Don't use --bypass-lock instead: it makes Vite rebuild the shared cache
+      // while the real dev server is using it. The path is relative to client/.
+      env: { API_PORT, VITE_CACHE_DIR: '../node_modules/.vite-e2e' },
       url: CLIENT_URL,
       reuseExistingServer: false,
     },

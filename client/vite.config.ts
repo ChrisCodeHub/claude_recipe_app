@@ -6,6 +6,8 @@ const API_PORT = process.env.API_PORT || '3000';
 
 export default defineConfig({
   plugins: [react()],
+  // The browser tests set their own; otherwise Vite uses its default
+  cacheDir: process.env.VITE_CACHE_DIR,
   server: {
     host: '127.0.0.1',
     port: 5173,
