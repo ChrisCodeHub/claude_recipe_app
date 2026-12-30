@@ -5,7 +5,6 @@ import {
   List,
   ListItem,
   ListItemButton,
-  ListItemText,
   Typography,
 } from '@mui/material';
 import { useCallback } from 'react';
@@ -54,28 +53,59 @@ export function RecipeList({ filter, onOpen }: Props) {
   }
 
   return (
-    <List aria-label="Recipes" sx={{ overflowWrap: 'anywhere' }}>
-      {data.recipes.map((recipe) => (
-        <ListItem key={recipe.id} divider disablePadding>
-          <ListItemButton
-            onClick={() => onOpen(recipe.id)}
-            sx={{ alignItems: 'flex-start', gap: 2 }}
-          >
-            {/* The key gives a replaced photo a fresh start if the old one failed */}
-            <Thumbnail
-              key={recipe.photoFilename}
-              filename={recipe.photoFilename}
-            />
-            <Box sx={{ minWidth: 0 }}>
-              <ListItemText
-                primary={recipe.title}
-                secondary={describeRecipe(recipe)}
+    <>
+      <Typography variant="h5" component="h2">
+        {data.filtered ? 'Matching recipes' : 'All recipes'}
+      </Typography>
+      <List
+        aria-label="Recipes"
+        sx={{
+          display: 'grid',
+          // As many columns as fit, which is three on a desktop
+          gridTemplateColumns:
+            'repeat(auto-fill, minmax(min(100%, 300px), 1fr))',
+          columnGap: 4,
+          overflowWrap: 'anywhere',
+        }}
+      >
+        {data.recipes.map((recipe) => (
+          <ListItem key={recipe.id} divider disablePadding>
+            <ListItemButton
+              onClick={() => onOpen(recipe.id)}
+              sx={{ gap: 2, px: 1 }}
+            >
+              {/* The key gives a replaced photo a fresh start if the old one failed */}
+              <Thumbnail
+                key={recipe.photoFilename}
+                filename={recipe.photoFilename}
               />
-              <Tags tags={recipe.tags} insideButton />
-            </Box>
-          </ListItemButton>
-        </ListItem>
-      ))}
-    </List>
+              <Box sx={{ minWidth: 0 }}>
+                <Typography
+                  sx={{
+                    fontWeight: 700,
+                    lineHeight: 1.25,
+                    // Cuts a long title to two lines
+                    display: '-webkit-box',
+                    WebkitBoxOrient: 'vertical',
+                    WebkitLineClamp: 2,
+                    overflow: 'hidden',
+                  }}
+                >
+                  {recipe.title}
+                </Typography>
+                <Typography variant="body2" color="textSecondary">
+                  {describeRecipe(recipe)}
+                </Typography>
+                {data.filtered && (
+                  <Box sx={{ mt: 0.5 }}>
+                    <Tags tags={recipe.tags} insideButton />
+                  </Box>
+                )}
+              </Box>
+            </ListItemButton>
+          </ListItem>
+        ))}
+      </List>
+    </>
   );
 }

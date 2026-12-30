@@ -115,7 +115,7 @@ From top to bottom:
 
 Rules:
 
-- While there is search text or a chosen tag, the newest recipe and the shelves are hidden and the list shows only the matches, with their tags. The search box keeps the focus when this happens. The existing matching and ranking rules, and the hint for three or more tags, don't change.
+- While there is search text or a chosen tag, the newest recipe and the shelves are hidden and the list shows only the matches, with their tags. Its heading then changes from "All recipes" to "Matching recipes". The search box keeps the focus when this happens. The existing matching and ranking rules, and the hint for three or more tags, don't change.
 - A tag needs at least three recipes to get a shelf, so a small collection may have fewer shelves or none. Tags with the same number of recipes are in alphabetical order.
 - Tag counts cover the whole collection, not just the current matches. `GET /api/tags` returns each tag's name and count.
 - Total time is preparation plus cooking. If only one is given, that is the total. If neither is given, or the total is 0, no time is shown.

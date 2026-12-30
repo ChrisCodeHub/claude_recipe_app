@@ -252,8 +252,8 @@ test('shows the current photo in the list', async ({ page }) => {
   await expect(thumbnail).toHaveAttribute('src', first);
   // Cropped to a square, whatever the photo's shape
   expect(await thumbnail.boundingBox()).toMatchObject({
-    width: 56,
-    height: 56,
+    width: 60,
+    height: 60,
   });
   // The title doesn't move sideways, so rows with and without photos line up
   const titleAfter = await row.getByText(title).boundingBox();
@@ -267,7 +267,7 @@ test('shows the current photo in the list', async ({ page }) => {
   await expect(thumbnail).toHaveAttribute('src', second);
 });
 
-test('shows a plain square if a thumbnail fails to load', async ({ page }) => {
+test('shows a cooking pot if a thumbnail fails to load', async ({ page }) => {
   const title = 'Broken brownies';
   await openNewRecipe(page, title);
   await choose(page, 'Add photo', await drawPhoto(page, 40, 20));
@@ -278,4 +278,5 @@ test('shows a plain square if a thumbnail fails to load', async ({ page }) => {
   const row = page.getByRole('button', { name: title });
   await expect(row).toBeVisible();
   await expect(row.locator('img')).toHaveCount(0);
+  await expect(row.locator('svg')).toBeVisible();
 });

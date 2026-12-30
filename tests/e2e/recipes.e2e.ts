@@ -161,7 +161,7 @@ test('adds a recipe and lists it', async ({ page }) => {
   });
 
   const recipe = page.getByRole('listitem').filter({ hasText: 'Omelette' });
-  await expect(recipe).toContainText('Serves 2 · Prep 5 min · Cook 10 min');
+  await expect(recipe).toContainText('15 min · serves 2');
 
   await page.reload();
   await expect(recipe).toBeVisible();

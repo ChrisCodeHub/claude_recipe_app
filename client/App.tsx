@@ -33,17 +33,26 @@ export function App() {
     <>
       {/* Without enableColorOnDark, the dark theme would ignore the colour */}
       <AppBar position="static" color="banner" enableColorOnDark elevation={0}>
-        <Toolbar variant="dense">
+        {/* Leaves room for the button's focus ring */}
+        <Toolbar variant="dense" sx={{ minHeight: 56 }}>
           <ApiStatus />
-          <Typography variant="h6" component="h1">
+          <Typography variant="h6" component="h1" sx={{ flexGrow: 1 }}>
             Recipes
           </Typography>
+          {page.name === 'list' && (
+            <Button
+              variant="contained"
+              onClick={() => setPage({ name: 'add' })}
+            >
+              Add recipe
+            </Button>
+          )}
         </Toolbar>
       </AppBar>
       <Container
         component="main"
-        // The recipe page has two columns
-        maxWidth={page.name === 'view' ? 'lg' : 'md'}
+        // The list and recipe pages have columns, but the forms don't
+        maxWidth={page.name === 'list' || page.name === 'view' ? 'lg' : 'md'}
         sx={{ py: 3 }}
       >
         {page.name === 'add' && (
@@ -66,13 +75,6 @@ export function App() {
         )}
         {page.name === 'list' && (
           <>
-            <Button
-              variant="contained"
-              onClick={() => setPage({ name: 'add' })}
-              sx={{ mb: 2 }}
-            >
-              Add recipe
-            </Button>
             <RecipeFilter filter={filter} onChange={setFilter} />
             <RecipeList filter={filter} onOpen={showRecipe} />
           </>
