@@ -64,7 +64,7 @@ export function RecipePhoto({ recipe }: { recipe: Recipe }) {
             display: 'block',
             maxWidth: '100%',
             maxHeight: 400,
-            borderRadius: 1,
+            borderRadius: 2,
             mb: 1,
           }}
         />

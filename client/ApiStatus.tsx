@@ -25,8 +25,15 @@ export function ApiStatus() {
         viewBox="0 0 16 16"
         sx={{ width: 16, height: 16, mr: 1.5, flexShrink: 0 }}
       >
-        {/* Green and red are hard to see directly on the blue bar */}
-        <circle cx="8" cy="8" r="8" fill="white" />
+        {/* Green and red are hard to see directly on the banner colour */}
+        <Box
+          component="circle"
+          cx="8"
+          cy="8"
+          r="8"
+          fill="currentColor"
+          sx={{ color: 'background.paper' }}
+        />
         {status === 'offline' ? (
           <Box
             component="path"

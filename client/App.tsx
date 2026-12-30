@@ -31,8 +31,9 @@ export function App() {
 
   return (
     <>
-      <AppBar position="static">
-        <Toolbar>
+      {/* Without enableColorOnDark, the dark theme would ignore the colour */}
+      <AppBar position="static" color="banner" enableColorOnDark elevation={0}>
+        <Toolbar variant="dense">
           <ApiStatus />
           <Typography variant="h6" component="h1">
             Recipes

@@ -13,7 +13,7 @@ export function Thumbnail({ filename }: { filename: string | null }) {
     width: 56,
     height: 56,
     borderRadius: 1,
-    bgcolor: 'action.hover',
+    bgcolor: 'placeholder.main',
   };
 
   if (!filename || failed) return <Box component="span" sx={square} />;

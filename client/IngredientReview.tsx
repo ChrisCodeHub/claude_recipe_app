@@ -175,8 +175,7 @@ function UnitSuggestion({
       size="small"
       disabled={disabled}
       onClick={(event) => onAccept(suggestion, event.currentTarget)}
-      // Units are written in lower case
-      sx={{ mt: 1, textTransform: 'none' }}
+      sx={{ mt: 1 }}
     >
       Did you mean {suggestion.unit}?
     </Button>
