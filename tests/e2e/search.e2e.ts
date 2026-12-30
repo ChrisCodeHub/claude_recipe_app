@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { listedRecipe } from './listedRecipe.ts';
 
 // The tests share one database, so each uses its own words and tags
 
@@ -63,9 +64,7 @@ test('finds recipes as text is typed', async ({ page }) => {
   await searchBox(page).fill('parsnip nothing');
   await expect(page.getByText('No recipes match')).toBeVisible();
   await searchBox(page).fill('');
-  await expect(
-    page.getByRole('button', { name: 'Parsnip gratin' }),
-  ).toBeVisible();
+  await expect(listedRecipe(page, 'Parsnip gratin')).toBeVisible();
 });
 
 test('ranks recipes by how many chosen tags they have', async ({ page }) => {
@@ -119,12 +118,8 @@ test('keeps the filter until a recipe is added', async ({ page }) => {
   await page.getByLabel('Steps').fill('Mash');
   await page.getByRole('button', { name: 'Review ingredients' }).click();
   await page.getByRole('button', { name: 'Save recipe' }).click();
-  await expect(
-    page.getByRole('button', { name: 'Unrelated swede' }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole('button', { name: 'Other turnip' }),
-  ).toBeVisible();
+  await expect(listedRecipe(page, 'Unrelated swede')).toBeVisible();
+  await expect(listedRecipe(page, 'Other turnip')).toBeVisible();
   await expect(searchBox(page)).toHaveValue('');
 });
 

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { listedRecipe } from './listedRecipe.ts';
 
 // The tests share one database, so each uses its own recipe titles
 const RECIPES_URL = '**/api/recipes';
@@ -91,7 +92,7 @@ async function savedIngredients(page: Page, address: string): Promise<unknown> {
 /** Opens a recipe from the list, then its edit form. */
 async function openEditForm(page: Page, title: string): Promise<void> {
   await page.goto('/');
-  await page.getByRole('button', { name: title }).click();
+  await listedRecipe(page, title).click();
   await page.getByRole('button', { name: 'Edit recipe' }).click();
   await expect(
     page.getByRole('heading', { name: 'Edit recipe' }),
@@ -107,7 +108,7 @@ async function chooseMore(page: Page, name: string): Promise<void> {
 /** Opens a recipe from the list, then its delete pop-up. */
 async function openDeleteDialog(page: Page, title: string) {
   await page.goto('/');
-  await page.getByRole('button', { name: title }).click();
+  await listedRecipe(page, title).click();
   await chooseMore(page, 'Delete recipe');
 
   const dialog = page.getByRole('dialog', { name: 'Delete recipe?' });
@@ -160,7 +161,7 @@ test('adds a recipe and lists it', async ({ page }) => {
     tags: [],
   });
 
-  const recipe = page.getByRole('listitem').filter({ hasText: 'Omelette' });
+  const recipe = listedRecipe(page, 'Omelette');
   await expect(recipe).toContainText('15 min · serves 2');
 
   await page.reload();
@@ -212,9 +213,7 @@ test('keeps the typed text when saving fails', async ({ page }) => {
 
   await page.unroute(RECIPES_URL);
   await page.getByRole('button', { name: 'Save recipe' }).click();
-  await expect(
-    page.getByRole('listitem').filter({ hasText: 'Pancakes' }),
-  ).toBeVisible();
+  await expect(listedRecipe(page, 'Pancakes')).toBeVisible();
 });
 
 test('returns to the list without saving when cancelled', async ({ page }) => {
@@ -264,7 +263,7 @@ test('fits a phone screen without scrolling sideways', async ({ page }) => {
     }),
   );
   await page.goto('/');
-  await expect(page.getByText(title)).toBeVisible();
+  await expect(listedRecipe(page, title)).toBeVisible();
   await expectNoSidewaysScroll(page);
 
   await page.getByRole('button', { name: 'Add recipe' }).click();
@@ -275,7 +274,7 @@ test('fits a phone screen without scrolling sideways', async ({ page }) => {
 test('opens a recipe from the list and goes back', async ({ page }) => {
   await addRecipe(page, 'Leek soup');
   await page.goto('/');
-  await page.getByRole('button', { name: 'Leek soup' }).click();
+  await listedRecipe(page, 'Leek soup').click();
 
   await expect(page.getByRole('heading', { name: 'Leek soup' })).toBeVisible();
   await expectFacts(page, [
@@ -293,14 +292,14 @@ test('opens a recipe from the list and goes back', async ({ page }) => {
   const back = page.getByRole('button', { name: 'Back to recipes' });
   await expect(back).toBeFocused();
   await back.click();
-  await expect(page.getByRole('button', { name: 'Leek soup' })).toBeVisible();
+  await expect(listedRecipe(page, 'Leek soup')).toBeVisible();
 });
 
 test('says when an opened recipe has been deleted', async ({ page }) => {
   await addRecipe(page, 'Long-lived');
   const address = await addRecipe(page, 'Short-lived');
   await page.goto('/');
-  const row = page.getByRole('button', { name: 'Short-lived' });
+  const row = listedRecipe(page, 'Short-lived');
   await expect(row).toBeVisible();
 
   // Someone else deletes it while the list is open
@@ -309,7 +308,7 @@ test('says when an opened recipe has been deleted', async ({ page }) => {
   await expect(page.getByRole('alert')).toContainText('no longer exists');
 
   await page.getByRole('button', { name: 'Back to recipes' }).click();
-  await expect(page.getByRole('button', { name: 'Long-lived' })).toBeVisible();
+  await expect(listedRecipe(page, 'Long-lived')).toBeVisible();
   await expect(row).toBeHidden();
 });
 
@@ -317,7 +316,7 @@ test('can try again when a recipe fails to load', async ({ page }) => {
   const address = await addRecipe(page, 'Hard to load');
   await page.route(`**${address}`, (route) => route.abort());
   await page.goto('/');
-  await page.getByRole('button', { name: 'Hard to load' }).click();
+  await listedRecipe(page, 'Hard to load').click();
   await expect(page.getByRole('alert')).toContainText('couldn’t be loaded');
 
   await page.unroute(`**${address}`);
@@ -350,7 +349,7 @@ test('fits a long recipe on a phone screen', async ({ page }) => {
     }),
   );
   await page.goto('/');
-  await page.getByRole('button', { name: long }).click();
+  await listedRecipe(page, long).click();
 
   await expect(page.getByRole('heading', { name: long })).toBeVisible();
   await expectNoSidewaysScroll(page);
@@ -382,7 +381,7 @@ test('adds tags, including one typed without Enter', async ({ page }) => {
   await expect(tagPicker(page)).toHaveValue('');
 
   await reviewAndSave(page);
-  await page.getByRole('button', { name: 'Tagged frittata' }).click();
+  await listedRecipe(page, 'Tagged frittata').click();
   await expectTags(page, ['brunch', 'eggy']);
 });
 
@@ -425,7 +424,7 @@ test('accepts tags when suggestions fail to load', async ({ page }) => {
   await tagPicker(page).fill('hearty');
   await reviewAndSave(page);
 
-  await page.getByRole('button', { name: 'Unsuggested stew' }).click();
+  await listedRecipe(page, 'Unsuggested stew').click();
   await expectTags(page, ['hearty']);
 });
 
@@ -488,12 +487,8 @@ test('edits a recipe', async ({ page }) => {
   });
 
   await page.reload();
-  await expect(
-    page.getByRole('button', { name: 'Leek risotto' }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole('button', { name: 'Plain risotto' }),
-  ).toBeHidden();
+  await expect(listedRecipe(page, 'Leek risotto')).toBeVisible();
+  await expect(listedRecipe(page, 'Plain risotto')).toBeHidden();
 });
 
 test('keeps corrections when a recipe is edited again', async ({ page }) => {
@@ -582,9 +577,7 @@ test('explains corrections that are invalid', async ({ page }) => {
 
   await salt.unit.selectOption('None');
   await page.getByRole('button', { name: 'Save recipe' }).click();
-  await expect(
-    page.getByRole('button', { name: 'Scrambled eggs' }),
-  ).toBeVisible();
+  await expect(listedRecipe(page, 'Scrambled eggs')).toBeVisible();
 });
 
 test('corrects a unit typo only when asked to', async ({ page }) => {
@@ -630,7 +623,7 @@ test('corrects a unit typo only when asked to', async ({ page }) => {
       { originalText: '2 cloves', quantity: 2, unit: null, name: 'cloves' },
     ],
   });
-  await expect(page.getByRole('button', { name: 'Syrup' })).toBeVisible();
+  await expect(listedRecipe(page, 'Syrup')).toBeVisible();
 });
 
 test('fits the ingredient review on a phone screen', async ({ page }) => {
@@ -719,8 +712,8 @@ test('deletes a recipe once the words are typed', async ({ page }) => {
   await deleteButton.click();
 
   // Back on the list, without the deleted recipe
-  await expect(page.getByRole('button', { name: 'Keep me' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Burnt toast' })).toBeHidden();
+  await expect(listedRecipe(page, 'Keep me')).toBeVisible();
+  await expect(listedRecipe(page, 'Burnt toast')).toBeHidden();
   expect((await page.request.get(address)).status()).toBe(404);
 });
 
@@ -782,5 +775,5 @@ test('returns to the list if someone else deleted it first', async ({
   await confirmation.fill('permanently delete');
   await confirmation.press('Enter');
   await expect(page.getByRole('button', { name: 'Add recipe' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Already gone' })).toBeHidden();
+  await expect(listedRecipe(page, 'Already gone')).toBeHidden();
 });

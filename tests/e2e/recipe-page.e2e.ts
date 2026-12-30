@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { listedRecipe } from './listedRecipe.ts';
 
 // The tests share one database, so each uses its own recipe title
 
@@ -41,7 +42,7 @@ async function openRecipe(
     });
     expect(saved.ok()).toBe(true);
   }
-  await page.getByRole('button', { name: title }).click();
+  await listedRecipe(page, title).click();
   await expect(page.getByRole('heading', { name: title })).toBeVisible();
 }
 

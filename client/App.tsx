@@ -1,11 +1,17 @@
-import { AppBar, Button, Container, Toolbar, Typography } from '@mui/material';
+import {
+  AppBar,
+  Box,
+  Button,
+  Container,
+  Toolbar,
+  Typography,
+} from '@mui/material';
 import { useState } from 'react';
 import type { Recipe } from '../shared/recipe.ts';
 import type { Filter } from './api.ts';
 import { ApiStatus } from './ApiStatus.tsx';
-import { RecipeFilter } from './RecipeFilter.tsx';
 import { RecipeForm } from './RecipeForm.tsx';
-import { RecipeList } from './RecipeList.tsx';
+import { RecipeListPage } from './RecipeListPage.tsx';
 import { RecipeView } from './RecipeView.tsx';
 
 type Page =
@@ -49,37 +55,40 @@ export function App() {
           )}
         </Toolbar>
       </AppBar>
-      <Container
-        component="main"
-        // The list and recipe pages have columns, but the forms don't
-        maxWidth={page.name === 'list' || page.name === 'view' ? 'lg' : 'md'}
-        sx={{ py: 3 }}
-      >
-        {page.name === 'add' && (
-          <RecipeForm onSaved={handleAdded} onCancel={showList} />
-        )}
-        {page.name === 'view' && (
-          <RecipeView
-            id={page.id}
-            onBack={showList}
-            onEdit={(recipe) => setPage({ name: 'edit', recipe })}
-            onDeleted={showList}
+      <Box component="main">
+        {page.name === 'list' ? (
+          <RecipeListPage
+            filter={filter}
+            onFilter={setFilter}
+            onOpen={showRecipe}
           />
+        ) : (
+          <Container
+            // The recipe page has columns, but the forms don't
+            maxWidth={page.name === 'view' ? 'lg' : 'md'}
+            sx={{ py: 3 }}
+          >
+            {page.name === 'add' && (
+              <RecipeForm onSaved={handleAdded} onCancel={showList} />
+            )}
+            {page.name === 'view' && (
+              <RecipeView
+                id={page.id}
+                onBack={showList}
+                onEdit={(recipe) => setPage({ name: 'edit', recipe })}
+                onDeleted={showList}
+              />
+            )}
+            {page.name === 'edit' && (
+              <RecipeForm
+                recipe={page.recipe}
+                onSaved={() => showRecipe(page.recipe.id)}
+                onCancel={() => showRecipe(page.recipe.id)}
+              />
+            )}
+          </Container>
         )}
-        {page.name === 'edit' && (
-          <RecipeForm
-            recipe={page.recipe}
-            onSaved={() => showRecipe(page.recipe.id)}
-            onCancel={() => showRecipe(page.recipe.id)}
-          />
-        )}
-        {page.name === 'list' && (
-          <>
-            <RecipeFilter filter={filter} onChange={setFilter} />
-            <RecipeList filter={filter} onOpen={showRecipe} />
-          </>
-        )}
-      </Container>
+      </Box>
     </>
   );
 }

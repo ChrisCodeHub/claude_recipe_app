@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { listedRecipe } from './listedRecipe.ts';
 
 // The tests share one database, so each uses its own recipe title
 
@@ -20,7 +21,7 @@ async function openNewRecipe(page: Page, title: string): Promise<string> {
   const { id } = (await res.json()) as { id: number };
 
   await page.goto('/');
-  await page.getByRole('button', { name: title }).click();
+  await listedRecipe(page, title).click();
   await expect(page.getByRole('heading', { name: title })).toBeVisible();
   return `/api/recipes/${id}`;
 }
@@ -112,7 +113,7 @@ test('adds, replaces and removes a photo', async ({ page }) => {
   const first = await expectPhoto(page, 1600, 800);
 
   await page.reload();
-  await page.getByRole('button', { name: 'Photo pie' }).click();
+  await listedRecipe(page, 'Photo pie').click();
   expect(await expectPhoto(page, 1600, 800)).toBe(first);
 
   // Small enough already, so not enlarged
@@ -232,7 +233,7 @@ test('fits a photo on a phone screen', async ({ page }) => {
 /** Goes back to the list and finds a recipe's row there. */
 async function backToRow(page: Page, title: string) {
   await page.getByRole('button', { name: 'Back to recipes' }).click();
-  const row = page.getByRole('button', { name: title });
+  const row = listedRecipe(page, title);
   await expect(row).toBeVisible();
   // It has no name or role, because it is decorative
   return { row, thumbnail: row.locator('img') };
@@ -275,7 +276,7 @@ test('shows a cooking pot if a thumbnail fails to load', async ({ page }) => {
 
   await page.route('**/api/photos/*', (route) => route.abort());
   await page.reload();
-  const row = page.getByRole('button', { name: title });
+  const row = listedRecipe(page, title);
   await expect(row).toBeVisible();
   await expect(row.locator('img')).toHaveCount(0);
   await expect(row.locator('svg')).toBeVisible();

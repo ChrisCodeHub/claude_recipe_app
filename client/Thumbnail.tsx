@@ -2,32 +2,48 @@ import { Box } from '@mui/material';
 import { useState } from 'react';
 import { photoUrl } from './api.ts';
 
+const SIZES = {
+  list: {
+    pot: 28,
+    sx: { flexShrink: 0, width: 60, height: 60, borderRadius: '16px' },
+  },
+  shelf: {
+    pot: 56,
+    sx: { width: '100%', aspectRatio: '1', borderRadius: '24px' },
+  },
+  banner: {
+    pot: 96,
+    sx: { width: '100%', height: { xs: 220, md: 350 }, borderRadius: '28px' },
+  },
+};
+
+type Props = {
+  filename: string | null;
+  /** Where it is shown. */
+  size?: keyof typeof SIZES;
+};
+
 /**
- * A small square photo, or a cooking pot if there is none or it can't be
+ * A recipe's photo cropped to fit, or a cooking pot if there is none or it can't be
  * loaded. It has no text description, because the recipe's title is beside it.
  */
-export function Thumbnail({ filename }: { filename: string | null }) {
+export function Thumbnail({ filename, size = 'list' }: Props) {
   const [failed, setFailed] = useState(false);
-  const square = {
-    flexShrink: 0,
-    width: 60,
-    height: 60,
-    borderRadius: '16px',
-    bgcolor: 'placeholder.main',
-  };
+  const { pot, sx } = SIZES[size];
+  const shape = { ...sx, bgcolor: 'placeholder.main' };
 
   if (!filename || failed) {
     return (
       <Box
         component="span"
         sx={{
-          ...square,
+          ...shape,
           display: 'grid',
           placeItems: 'center',
           color: 'placeholder.contrastText',
         }}
       >
-        <CookingPot />
+        <CookingPot size={pot} />
       </Box>
     );
   }
@@ -39,17 +55,17 @@ export function Thumbnail({ filename }: { filename: string | null }) {
       // These are full-size photos, so only those near the screen are fetched
       loading="lazy"
       onError={() => setFailed(true)}
-      sx={{ ...square, objectFit: 'cover' }}
+      sx={{ ...shape, display: 'block', objectFit: 'cover' }}
     />
   );
 }
 
-function CookingPot() {
+function CookingPot({ size }: { size: number }) {
   return (
     <svg
       aria-hidden="true"
-      width="28"
-      height="28"
+      width={size}
+      height={size}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { listedRecipe } from './listedRecipe.ts';
 
 // The tests share one database, so the tags in use are made up in each test
 
@@ -69,7 +70,7 @@ test('adds and removes tags, and clears them with All', async ({ page }) => {
   expect(res.status()).toBe(201);
   await openList(page);
   const search = page.getByRole('searchbox', { name: 'Search recipes' });
-  const row = page.getByRole('button', { name: title });
+  const row = listedRecipe(page, title);
   await search.fill('buttoned');
 
   await button(page, 'tb-soup 5').click();

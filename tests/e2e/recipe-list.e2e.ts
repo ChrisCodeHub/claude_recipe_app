@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { listedRecipe } from './listedRecipe.ts';
 
 const LONG = 'Slow-braised short ribs with celeriac mash and crispy shallots '
   .repeat(4)
@@ -52,8 +53,8 @@ test('cuts a long title to two lines', async ({ page }) => {
   await openList(page, [summary(1, LONG)]);
 
   // Still read out in full
-  await expect(page.getByRole('button', { name: LONG })).toBeVisible();
-  const title = page.getByText(LONG);
+  await expect(listedRecipe(page, LONG)).toBeVisible();
+  const title = listedRecipe(page, LONG).getByText(LONG);
   const lines = await title.evaluate(
     (element) =>
       element.clientHeight / parseFloat(getComputedStyle(element).lineHeight),
