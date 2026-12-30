@@ -71,9 +71,15 @@ function rotated(photo: Upload): Upload {
   };
 }
 
-async function choose(page: Page, button: string, file: Upload) {
+/** Chooses something from the open recipe's "More" menu. */
+async function chooseMore(page: Page, name: string): Promise<void> {
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('menuitem', { name }).click();
+}
+
+async function choose(page: Page, item: string, file: Upload) {
   const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: button }).click();
+  await chooseMore(page, item);
   await (await chooser).setFiles(file);
 }
 
@@ -114,15 +120,14 @@ test('adds, replaces and removes a photo', async ({ page }) => {
   const second = await expectPhoto(page, 40, 20);
   expect((await page.request.get(first)).status()).toBe(404);
 
-  await page.getByRole('button', { name: 'Remove photo' }).click();
+  await chooseMore(page, 'Remove photo');
   const dialog = page.getByRole('dialog', { name: 'Remove photo?' });
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toBeHidden();
   await expect(photo(page)).toBeVisible();
 
-  await page.getByRole('button', { name: 'Remove photo' }).click();
+  await chooseMore(page, 'Remove photo');
   await dialog.getByRole('button', { name: 'Remove' }).click();
-  await expect(page.getByRole('button', { name: 'Add photo' })).toBeVisible();
   await expect(photo(page)).toBeHidden();
   expect((await page.request.get(second)).status()).toBe(404);
   expect(await (await page.request.get(address)).json()).toMatchObject({
@@ -171,13 +176,37 @@ test('can try again when saving or removing fails', async ({ page }) => {
   await expect(page.getByRole('alert')).toBeHidden();
 
   await page.route('**/photo', (route) => route.abort());
-  await page.getByRole('button', { name: 'Remove photo' }).click();
+  await chooseMore(page, 'Remove photo');
   await page
     .getByRole('dialog')
     .getByRole('button', { name: 'Remove' })
     .click();
   await expect(page.getByRole('alert')).toContainText('couldn’t be removed');
   await expect(photo(page)).toBeVisible();
+});
+
+test('shows progress after the menu has closed', async ({ page }) => {
+  await openNewRecipe(page, 'Slow souffle');
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/photo', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await choose(page, 'Add photo', await drawPhoto(page, 40, 20));
+
+  const status = page.getByRole('status');
+  await expect(status).toHaveText('Saving photo…');
+  // A second change can't start until the first has finished
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await expect(
+    page.getByRole('menuitem', { name: 'Add photo' }),
+  ).toBeDisabled();
+  await page.keyboard.press('Escape');
+
+  release();
+  await expectPhoto(page, 40, 20);
+  await expect(status).toBeEmpty();
 });
 
 test('says when the recipe has been deleted', async ({ page }) => {

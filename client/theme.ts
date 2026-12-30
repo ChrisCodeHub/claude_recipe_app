@@ -76,6 +76,8 @@ export const theme = createTheme({
       defaultProps: { disableElevation: true },
       styleOverrides: {
         root: { minHeight: 44, borderRadius: FULLY_ROUNDED },
+        // The default outline is half transparent
+        outlined: { borderColor: 'currentColor' },
       },
     },
     MuiCard: { styleOverrides: { root: { borderRadius: LARGE_CORNERS } } },
@@ -89,6 +91,15 @@ export const theme = createTheme({
     },
     MuiDialog: { styleOverrides: { paper: { borderRadius: LARGE_CORNERS } } },
     MuiDialogActions: { styleOverrides: { root: { padding: 16 } } },
+    MuiMenuItem: {
+      styleOverrides: {
+        // Twice, because the default is shorter on wide screens
+        root: ({ theme }) => ({
+          minHeight: 44,
+          [theme.breakpoints.up('sm')]: { minHeight: 44 },
+        }),
+      },
+    },
     MuiOutlinedInput: {
       styleOverrides: {
         root: ({ theme }) => ({

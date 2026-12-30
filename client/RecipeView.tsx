@@ -1,12 +1,12 @@
 import { Alert, Box, Button, Card, Stack, Typography } from '@mui/material';
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback } from 'react';
 import type { Recipe } from '../shared/recipe.ts';
-import { getRecipe, isNotFound } from './api.ts';
-import { DeleteDialog } from './DeleteDialog.tsx';
+import { getRecipe, isNotFound, photoUrl } from './api.ts';
 import { formatMinutes } from './formatMinutes.ts';
-import { RecipePhoto } from './RecipePhoto.tsx';
+import { RecipeMenu } from './RecipeMenu.tsx';
 import { Tags } from './Tags.tsx';
 import { useLoad } from './useLoad.ts';
+import { useRecipePhoto, type RecipePhoto } from './useRecipePhoto.ts';
 
 type Props = {
   id: number;
@@ -21,7 +21,6 @@ export function RecipeView({ id, onBack, onEdit, onDeleted }: Props) {
     [id],
   );
   const { data: recipe, error, retry } = useLoad(load);
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   return (
     <>
@@ -32,23 +31,11 @@ export function RecipeView({ id, onBack, onEdit, onDeleted }: Props) {
       {error ? (
         <LoadError error={error} onRetry={retry} />
       ) : recipe ? (
-        <>
-          <Details recipe={recipe}>
-            <Button variant="contained" onClick={() => onEdit(recipe)}>
-              Edit recipe
-            </Button>
-            <Button color="error" onClick={() => setConfirmingDelete(true)}>
-              Delete recipe
-            </Button>
-          </Details>
-          {confirmingDelete && (
-            <DeleteDialog
-              recipe={recipe}
-              onDeleted={onDeleted}
-              onCancel={() => setConfirmingDelete(false)}
-            />
-          )}
-        </>
+        <Details
+          recipe={recipe}
+          onEdit={() => onEdit(recipe)}
+          onDeleted={onDeleted}
+        />
       ) : (
         <Typography>Loading recipe…</Typography>
       )}
@@ -86,12 +73,12 @@ function LoadError({
 
 type DetailsProps = {
   recipe: Recipe;
-  /** The buttons to show under the title and tags. */
-  children: ReactNode;
+  onEdit: () => void;
+  onDeleted: () => void;
 };
 
-function Details({ recipe, children }: DetailsProps) {
-  const [photo, setPhoto] = useState(recipe.photoFilename);
+function Details({ recipe, onEdit, onDeleted }: DetailsProps) {
+  const photo = useRecipePhoto(recipe);
 
   return (
     <Box component="article" sx={{ overflowWrap: 'anywhere' }}>
@@ -100,7 +87,7 @@ function Details({ recipe, children }: DetailsProps) {
           display: 'grid',
           gridTemplateColumns: {
             xs: 'minmax(0, 1fr)',
-            md: photo ? 'repeat(2, minmax(0, 1fr))' : 'minmax(0, 1fr)',
+            md: photo.filename ? 'repeat(2, minmax(0, 1fr))' : 'minmax(0, 1fr)',
           },
           alignItems: 'center',
           gap: { xs: 3, md: 6 },
@@ -117,14 +104,32 @@ function Details({ recipe, children }: DetailsProps) {
           </Typography>
           <Facts recipe={recipe} />
           <Tags tags={recipe.tags} />
-          <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1.5 }}>
-            {children}
-          </Stack>
+          <div>
+            <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1.5 }}>
+              <Button variant="contained" onClick={onEdit}>
+                Edit recipe
+              </Button>
+              <RecipeMenu recipe={recipe} photo={photo} onDeleted={onDeleted} />
+            </Stack>
+            <PhotoProgress photo={photo} />
+          </div>
         </Stack>
-        {/* Above the title when there is one column */}
-        <Box sx={{ order: { xs: photo ? -1 : 0, md: 0 } }}>
-          <RecipePhoto recipe={recipe} filename={photo} onChange={setPhoto} />
-        </Box>
+        {photo.filename && (
+          <Box
+            component="img"
+            src={photoUrl(photo.filename)}
+            alt={`Photo of ${recipe.title}`}
+            sx={{
+              // Above the title when there is one column
+              order: { xs: -1, md: 0 },
+              display: 'block',
+              width: '100%',
+              aspectRatio: '4 / 3',
+              objectFit: 'cover',
+              borderRadius: 2,
+            }}
+          />
+        )}
       </Box>
       <Box
         sx={{
@@ -143,6 +148,24 @@ function Details({ recipe, children }: DetailsProps) {
         <Steps steps={recipe.steps} />
       </Box>
     </Box>
+  );
+}
+
+/** Shows how a change to the photo is going, because the menu has closed. */
+function PhotoProgress({ photo }: { photo: RecipePhoto }) {
+  return (
+    <>
+      {/* Never hidden, even when empty, or screen readers may miss changes */}
+      <Typography role="status" sx={{ '&:not(:empty)': { mt: 1.5 } }}>
+        {photo.busy === 'saving' && 'Saving photo…'}
+        {photo.busy === 'removing' && 'Removing photo…'}
+      </Typography>
+      {photo.problem && (
+        <Alert severity="error" sx={{ mt: 1.5 }}>
+          {photo.problem}
+        </Alert>
+      )}
+    </>
   );
 }
 

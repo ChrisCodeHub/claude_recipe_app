@@ -98,11 +98,17 @@ async function openEditForm(page: Page, title: string): Promise<void> {
   ).toBeVisible();
 }
 
+/** Chooses something from the open recipe's "More" menu. */
+async function chooseMore(page: Page, name: string): Promise<void> {
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('menuitem', { name }).click();
+}
+
 /** Opens a recipe from the list, then its delete pop-up. */
 async function openDeleteDialog(page: Page, title: string) {
   await page.goto('/');
   await page.getByRole('button', { name: title }).click();
-  await page.getByRole('button', { name: 'Delete recipe' }).click();
+  await chooseMore(page, 'Delete recipe');
 
   const dialog = page.getByRole('dialog', { name: 'Delete recipe?' });
   return {
@@ -349,7 +355,7 @@ test('fits a long recipe on a phone screen', async ({ page }) => {
   await expect(page.getByRole('heading', { name: long })).toBeVisible();
   await expectNoSidewaysScroll(page);
 
-  await page.getByRole('button', { name: 'Delete recipe' }).click();
+  await chooseMore(page, 'Delete recipe');
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText(long);
   const overflow = await dialog.evaluate(
@@ -740,7 +746,7 @@ test('deletes nothing for the wrong words or Cancel', async ({ page }) => {
   await expect(deleteButton).toBeEnabled();
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toBeHidden();
-  await page.getByRole('button', { name: 'Delete recipe' }).click();
+  await chooseMore(page, 'Delete recipe');
   await expect(confirmation).toHaveValue('');
 
   await confirmation.press('Escape');

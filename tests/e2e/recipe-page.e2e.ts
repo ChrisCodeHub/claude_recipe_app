@@ -123,3 +123,48 @@ test('shows no details when none were entered', async ({ page }) => {
 
   await expect(page.getByRole('term')).toHaveCount(0);
 });
+
+test('offers only what suits the recipe in the More menu', async ({ page }) => {
+  await openRecipe(page, 'Menu without photo');
+  const more = page.getByRole('button', { name: 'More', exact: true });
+  const items = page.getByRole('menu', { name: 'More' }).getByRole('menuitem');
+  await more.click();
+  await expect(items).toHaveText(['Add photo', 'Delete recipe']);
+  const { top, bottom } = await box(items.first());
+  expect(bottom - top).toBeGreaterThanOrEqual(44);
+
+  await openRecipe(page, 'Menu with picture', { photo: true });
+  await more.click();
+  await expect(items).toHaveText([
+    'Replace photo',
+    'Remove photo',
+    'Delete recipe',
+  ]);
+});
+
+test('returns the focus to More when cancelled', async ({ page }) => {
+  await openRecipe(page, 'Focused focaccia', { photo: true });
+  const more = page.getByRole('button', { name: 'More', exact: true });
+  await more.press('Enter');
+  await expect(
+    page.getByRole('menuitem', { name: 'Replace photo' }),
+  ).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(more).toBeFocused();
+
+  const popUps = [
+    { item: 'Remove photo', first: { role: 'button', name: 'Cancel' } },
+    { item: 'Delete recipe', first: { role: 'textbox', name: /Type/ } },
+  ] as const;
+  for (const { item, first } of popUps) {
+    await more.press('Enter');
+    await page.getByRole('menuitem', { name: item }).press('Enter');
+    const dialog = page.getByRole('dialog');
+    await expect(
+      dialog.getByRole(first.role, { name: first.name }),
+    ).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(more).toBeFocused();
+  }
+});
