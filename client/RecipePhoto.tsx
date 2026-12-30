@@ -14,9 +14,15 @@ import type { Recipe } from '../shared/recipe.ts';
 import { isNotFound, photoUrl, removePhoto, uploadPhoto } from './api.ts';
 import { PHOTO_TYPES, PhotoProblem, resizePhoto } from './resizePhoto.ts';
 
+type Props = {
+  recipe: Recipe;
+  /** The current photo, which can be newer than the recipe's. */
+  filename: string | null;
+  onChange: (filename: string | null) => void;
+};
+
 /** Shows a recipe's photo. Each change is saved straight away. */
-export function RecipePhoto({ recipe }: { recipe: Recipe }) {
-  const [filename, setFilename] = useState(recipe.photoFilename);
+export function RecipePhoto({ recipe, filename, onChange }: Props) {
   const [busy, setBusy] = useState<'saving' | 'removing' | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [confirmingRemove, setConfirmingRemove] = useState(false);
@@ -26,7 +32,7 @@ export function RecipePhoto({ recipe }: { recipe: Recipe }) {
     setProblem(null);
     setBusy('saving');
     try {
-      setFilename(await uploadPhoto(recipe.id, await resizePhoto(file)));
+      onChange(await uploadPhoto(recipe.id, await resizePhoto(file)));
     } catch (error) {
       setProblem(describeProblem(error, 'saved'));
     }
@@ -39,7 +45,7 @@ export function RecipePhoto({ recipe }: { recipe: Recipe }) {
     setBusy('removing');
     try {
       await removePhoto(recipe.id);
-      setFilename(null);
+      onChange(null);
     } catch (error) {
       setProblem(describeProblem(error, 'removed'));
     }
@@ -54,7 +60,7 @@ export function RecipePhoto({ recipe }: { recipe: Recipe }) {
   }
 
   return (
-    <Box sx={{ mt: 2 }}>
+    <Box>
       {filename && (
         <Box
           component="img"
@@ -62,8 +68,9 @@ export function RecipePhoto({ recipe }: { recipe: Recipe }) {
           alt={`Photo of ${recipe.title}`}
           sx={{
             display: 'block',
-            maxWidth: '100%',
-            maxHeight: 400,
+            width: '100%',
+            aspectRatio: '4 / 3',
+            objectFit: 'cover',
             borderRadius: 2,
             mb: 1,
           }}

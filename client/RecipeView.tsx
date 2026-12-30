@@ -1,9 +1,9 @@
-import { Alert, Box, Button, Stack, Typography } from '@mui/material';
-import { useCallback, useState } from 'react';
+import { Alert, Box, Button, Card, Stack, Typography } from '@mui/material';
+import { useCallback, useState, type ReactNode } from 'react';
 import type { Recipe } from '../shared/recipe.ts';
 import { getRecipe, isNotFound } from './api.ts';
 import { DeleteDialog } from './DeleteDialog.tsx';
-import { describeRecipe } from './describeRecipe.ts';
+import { formatMinutes } from './formatMinutes.ts';
 import { RecipePhoto } from './RecipePhoto.tsx';
 import { Tags } from './Tags.tsx';
 import { useLoad } from './useLoad.ts';
@@ -33,15 +33,14 @@ export function RecipeView({ id, onBack, onEdit, onDeleted }: Props) {
         <LoadError error={error} onRetry={retry} />
       ) : recipe ? (
         <>
-          <Details recipe={recipe} />
-          <Stack direction="row" spacing={2} sx={{ mt: 2 }}>
+          <Details recipe={recipe}>
             <Button variant="contained" onClick={() => onEdit(recipe)}>
               Edit recipe
             </Button>
             <Button color="error" onClick={() => setConfirmingDelete(true)}>
               Delete recipe
             </Button>
-          </Stack>
+          </Details>
           {confirmingDelete && (
             <DeleteDialog
               recipe={recipe}
@@ -85,48 +84,166 @@ function LoadError({
   );
 }
 
-function Details({ recipe }: { recipe: Recipe }) {
+type DetailsProps = {
+  recipe: Recipe;
+  /** The buttons to show under the title and tags. */
+  children: ReactNode;
+};
+
+function Details({ recipe, children }: DetailsProps) {
+  const [photo, setPhoto] = useState(recipe.photoFilename);
+
   return (
     <Box component="article" sx={{ overflowWrap: 'anywhere' }}>
-      <Typography variant="h4" component="h2">
-        {recipe.title}
-      </Typography>
-      <Typography color="textSecondary">{describeRecipe(recipe)}</Typography>
-      <Box sx={{ mt: 1 }}>
-        <Tags tags={recipe.tags} />
+      <Box
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: {
+            xs: 'minmax(0, 1fr)',
+            md: photo ? 'repeat(2, minmax(0, 1fr))' : 'minmax(0, 1fr)',
+          },
+          alignItems: 'center',
+          gap: { xs: 3, md: 6 },
+          mb: { xs: 4, md: 6 },
+        }}
+      >
+        <Stack spacing={2} sx={{ alignItems: 'flex-start' }}>
+          <Typography
+            variant="h3"
+            component="h2"
+            sx={{ fontSize: { xs: '2.25rem', md: '3.25rem' }, lineHeight: 1.1 }}
+          >
+            {recipe.title}
+          </Typography>
+          <Facts recipe={recipe} />
+          <Tags tags={recipe.tags} />
+          <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1.5 }}>
+            {children}
+          </Stack>
+        </Stack>
+        {/* Above the title when there is one column */}
+        <Box sx={{ order: { xs: photo ? -1 : 0, md: 0 } }}>
+          <RecipePhoto recipe={recipe} filename={photo} onChange={setPhoto} />
+        </Box>
       </Box>
-      <RecipePhoto recipe={recipe} />
-      <Lines
-        title="Ingredients"
-        as="ul"
-        lines={recipe.ingredients.map(({ originalText }) => originalText)}
-      />
-      <Lines title="Steps" as="ol" lines={recipe.steps} />
+      <Box
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: {
+            xs: 'minmax(0, 1fr)',
+            md: 'minmax(0, 1fr) minmax(0, 2fr)',
+          },
+          alignItems: 'start',
+          gap: { xs: 4, md: 6 },
+        }}
+      >
+        <Ingredients
+          lines={recipe.ingredients.map(({ originalText }) => originalText)}
+        />
+        <Steps steps={recipe.steps} />
+      </Box>
     </Box>
   );
 }
 
-function Lines({
-  title,
-  as,
-  lines,
-}: {
-  title: string;
-  as: 'ul' | 'ol';
-  lines: string[];
-}) {
+/** Shows the times and servings, leaving out any that weren't entered. */
+function Facts({ recipe }: { recipe: Recipe }) {
+  const { prepMinutes, cookMinutes, servings } = recipe;
+  const facts: [label: string, value: string][] = [];
+  if (prepMinutes !== null) facts.push(['Prep', formatMinutes(prepMinutes)]);
+  if (cookMinutes !== null) facts.push(['Cook', formatMinutes(cookMinutes)]);
+  if (servings !== null) facts.push(['Serves', String(servings)]);
+  if (facts.length === 0) return null;
+
   return (
-    <>
-      <Typography variant="h6" component="h3" sx={{ mt: 3 }}>
-        {title}
-      </Typography>
-      <Box component={as} aria-label={title} sx={{ mt: 1, pl: 4 }}>
+    <Stack
+      component="dl"
+      direction="row"
+      sx={{ flexWrap: 'wrap', columnGap: 4, rowGap: 1 }}
+    >
+      {facts.map(([label, value]) => (
+        <div key={label}>
+          <Typography component="dt" variant="body2" color="textSecondary">
+            {label}
+          </Typography>
+          <Typography
+            component="dd"
+            sx={{ m: 0, fontSize: '1.25rem', fontWeight: 700 }}
+          >
+            {value}
+          </Typography>
+        </div>
+      ))}
+    </Stack>
+  );
+}
+
+// Safari doesn't treat a list without markers as a list unless it has this role
+const PLAIN_LIST = { role: 'list', sx: { listStyle: 'none', m: 0, p: 0 } };
+
+function Ingredients({ lines }: { lines: string[] }) {
+  return (
+    <Card component="section" elevation={0} sx={{ p: { xs: 2.5, md: 3.5 } }}>
+      <SectionTitle>Ingredients</SectionTitle>
+      <Box component="ul" aria-label="Ingredients" {...PLAIN_LIST}>
         {lines.map((line, index) => (
-          <Typography key={index} component="li" sx={{ mb: 0.5 }}>
+          <Typography
+            key={index}
+            component="li"
+            sx={{
+              py: 1,
+              '&:not(:last-child)': { borderBottom: 1, borderColor: 'divider' },
+            }}
+          >
             {line}
           </Typography>
         ))}
       </Box>
-    </>
+    </Card>
+  );
+}
+
+function Steps({ steps }: { steps: string[] }) {
+  return (
+    // The padding lines its title up with the one in the ingredients card
+    <Box component="section" sx={{ pt: { md: 3.5 } }}>
+      <SectionTitle>Steps</SectionTitle>
+      <Box component="ol" aria-label="Steps" {...PLAIN_LIST}>
+        {steps.map((step, index) => (
+          <Typography
+            key={index}
+            component="li"
+            sx={{
+              display: 'flex',
+              alignItems: 'baseline',
+              gap: 2,
+              py: 1.25,
+              fontSize: '1.125rem',
+              counterIncrement: 'step',
+              '&::before': {
+                content: 'counter(step)',
+                flexShrink: 0,
+                minWidth: '2rem',
+                typography: 'h5',
+                color: 'primary.main',
+              },
+            }}
+          >
+            {/* Can shrink, so that a long word wraps */}
+            <Box component="span" sx={{ minWidth: 0 }}>
+              {step}
+            </Box>
+          </Typography>
+        ))}
+      </Box>
+    </Box>
+  );
+}
+
+function SectionTitle({ children }: { children: string }) {
+  return (
+    <Typography variant="h5" component="h3" sx={{ mb: 1 }}>
+      {children}
+    </Typography>
   );
 }

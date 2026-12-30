@@ -112,6 +112,17 @@ async function openDeleteDialog(page: Page, title: string) {
   };
 }
 
+/** Expects these details, such as ['Serves', '4'], on the open recipe. */
+async function expectFacts(
+  page: Page,
+  facts: [label: string, value: string][],
+): Promise<void> {
+  await expect(page.getByRole('term')).toHaveText(facts.map(([name]) => name));
+  await expect(page.getByRole('definition')).toHaveText(
+    facts.map(([, value]) => value),
+  );
+}
+
 async function expectNoSidewaysScroll(page: Page): Promise<void> {
   const overflow = await page
     .locator('html')
@@ -261,7 +272,10 @@ test('opens a recipe from the list and goes back', async ({ page }) => {
   await page.getByRole('button', { name: 'Leek soup' }).click();
 
   await expect(page.getByRole('heading', { name: 'Leek soup' })).toBeVisible();
-  await expect(page.getByText('Serves 4 · Cook 20 min')).toBeVisible();
+  await expectFacts(page, [
+    ['Cook', '20 min'],
+    ['Serves', '4'],
+  ]);
   await expect(
     page.getByRole('list', { name: 'Ingredients' }).getByRole('listitem'),
   ).toHaveText(['½ tsp salt', '2 leeks']);
@@ -443,7 +457,10 @@ test('edits a recipe', async ({ page }) => {
   await expect(
     page.getByRole('heading', { name: 'Leek risotto' }),
   ).toBeVisible();
-  await expect(page.getByText('Prep 5 min · Cook 20 min')).toBeVisible();
+  await expectFacts(page, [
+    ['Prep', '5 min'],
+    ['Cook', '20 min'],
+  ]);
 
   // The untouched lines keep their exact spacing, and are now parsed
   expect(await (await page.request.get(address)).json()).toMatchObject({

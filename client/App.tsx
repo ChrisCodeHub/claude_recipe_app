@@ -40,7 +40,12 @@ export function App() {
           </Typography>
         </Toolbar>
       </AppBar>
-      <Container component="main" maxWidth="md" sx={{ py: 3 }}>
+      <Container
+        component="main"
+        // The recipe page has two columns
+        maxWidth={page.name === 'view' ? 'lg' : 'md'}
+        sx={{ py: 3 }}
+      >
         {page.name === 'add' && (
           <RecipeForm onSaved={handleAdded} onCancel={showList} />
         )}
