@@ -4,9 +4,11 @@ import { savedPhotoSchema } from '../shared/photo.ts';
 import {
   recipeSchema,
   recipeSummarySchema,
+  tagCountSchema,
   type NewRecipe,
   type Recipe,
   type RecipeSummary,
+  type TagCount,
 } from '../shared/recipe.ts';
 
 /** An error response from the API, as opposed to no response at all. */
@@ -49,8 +51,8 @@ export async function getRecipe(
 }
 
 /** Lists the tags in use. */
-export async function listTags(signal: AbortSignal): Promise<string[]> {
-  return z.array(z.string()).parse(await request('/api/tags', { signal }));
+export async function listTags(signal: AbortSignal): Promise<TagCount[]> {
+  return z.array(tagCountSchema).parse(await request('/api/tags', { signal }));
 }
 
 export async function addRecipe(recipe: NewRecipe): Promise<void> {

@@ -1,13 +1,15 @@
 import type { DatabaseSync } from 'node:sqlite';
+import type { TagCount } from '../shared/recipe.ts';
 
-/** Lists the tags that at least one recipe uses, sorted. */
-export function listTags(db: DatabaseSync): string[] {
+/** Lists the tags in use, sorted, each with its number of recipes. */
+export function listTags(db: DatabaseSync): TagCount[] {
   return db
     .prepare(
-      `SELECT name FROM tag
-       WHERE id IN (SELECT tag_id FROM recipe_tag)
-       ORDER BY name`,
+      `SELECT tag.name, count(*) AS count
+       FROM tag JOIN recipe_tag ON recipe_tag.tag_id = tag.id
+       GROUP BY tag.id
+       ORDER BY tag.name`,
     )
     .all()
-    .map((row) => String(row.name));
+    .map((row) => ({ name: String(row.name), count: Number(row.count) }));
 }

@@ -42,12 +42,16 @@ describe('GET /api/tags', () => {
     expect(await listTags()).toEqual([]);
   });
 
-  it('lists each tag once, in alphabetical order', async () => {
+  it('lists each tag once with its count, in alphabetical order', async () => {
     const { send, listTags } = await startApi();
     await send('POST', '', ['vegan', 'quick']);
     await send('POST', '', ['soup', 'vegan']);
 
-    expect(await listTags()).toEqual(['quick', 'soup', 'vegan']);
+    expect(await listTags()).toEqual([
+      { name: 'quick', count: 1 },
+      { name: 'soup', count: 1 },
+      { name: 'vegan', count: 2 },
+    ]);
   });
 
   it('leaves out tags that no recipe uses any more', async () => {
@@ -56,13 +60,16 @@ describe('GET /api/tags', () => {
     await send('POST', '', ['soup', 'vegan']);
 
     await send('PUT', '/1', ['vegan']);
-    expect(await listTags()).toEqual(['soup', 'vegan']);
+    expect(await listTags()).toEqual([
+      { name: 'soup', count: 1 },
+      { name: 'vegan', count: 2 },
+    ]);
 
     await send('DELETE', '/2');
-    expect(await listTags()).toEqual(['vegan']);
+    expect(await listTags()).toEqual([{ name: 'vegan', count: 1 }]);
 
     // An unused tag can be used again
     await send('PUT', '/1', ['quick']);
-    expect(await listTags()).toEqual(['quick']);
+    expect(await listTags()).toEqual([{ name: 'quick', count: 1 }]);
   });
 });

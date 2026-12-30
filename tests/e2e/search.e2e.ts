@@ -34,8 +34,18 @@ function rows(page: Page) {
   return page.getByRole('list', { name: 'Recipes' }).getByRole('button');
 }
 
+/** Opens the tag picker, if it isn't open already. */
+async function openPicker(page: Page) {
+  const allTags = page.getByRole('button', { name: 'All tags' });
+  if ((await allTags.getAttribute('aria-expanded')) === 'false') {
+    await allTags.click();
+  }
+  return page.getByRole('combobox', { name: 'Find a tag' });
+}
+
+/** Chooses a tag in the picker, which works whether or not it has a button. */
 async function chooseTag(page: Page, tag: string): Promise<void> {
-  await page.getByRole('combobox', { name: 'Filter by tag' }).fill(tag);
+  await (await openPicker(page)).fill(tag);
   await page.getByRole('option', { name: tag, exact: true }).click();
 }
 
@@ -133,7 +143,7 @@ test('recovers when a later search succeeds', async ({ page }) => {
 test('says when the tags fail to load', async ({ page }) => {
   await page.route('**/api/tags', (route) => route.abort());
   await page.goto('/');
-  await page.getByRole('combobox', { name: 'Filter by tag' }).click();
+  await openPicker(page);
 
   await expect(page.getByText('The tags couldn’t be loaded')).toBeVisible();
 });

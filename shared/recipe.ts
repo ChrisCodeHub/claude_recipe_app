@@ -74,6 +74,13 @@ export const recipeSchema = recipeSummarySchema.extend({
 });
 export type Recipe = z.output<typeof recipeSchema>;
 
+/** A tag in use, with the number of recipes that have it. */
+export const tagCountSchema = z.object({
+  name: z.string(),
+  count: z.int().positive(),
+});
+export type TagCount = z.output<typeof tagCountSchema>;
+
 /** The search and tag filter in the list's URL, such as ?search=leek&tag=soup. */
 export const recipeQuerySchema = z.object({
   // Becomes a list of words, in lower case

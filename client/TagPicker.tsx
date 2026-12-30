@@ -21,7 +21,7 @@ export function TagPicker({ tags, input, onChange, onInputChange }: Props) {
       multiple
       freeSolo
       filterSelectedOptions
-      options={suggestions ?? []}
+      options={suggestions?.map(({ name }) => name) ?? []}
       value={tags}
       inputValue={input}
       onChange={(_event, value) => onChange(tidyTags(value))}
